@@ -1,0 +1,23 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+.next/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.egg-info/
+
+# Keys and credentials
+*.pem
+*.key
+*.p12
+*-sa-key*.json
+service-account*.json
+credentials*.json

@@ -1,0 +1,43 @@
+# Build plan on Google Cloud (step by step)
+
+This plan maps `roadmap/EXECUTION_ROADMAP.md` onto the Google Cloud setup in ADR-0001. Each phase ends with a
+check-in: the product owner reviews the handoff (`prompts/10_PHASE_HANDOFF_TEMPLATE.md`) and says go before the
+next phase starts. **No GCP resource is created or billed without explicit approval** — those steps are marked 💳.
+
+## Phase 1 — Foundation and tenancy (Gate A)
+| Step | Scope | Status |
+|---|---|---|
+| 1.1 | Repo scaffold: FastAPI API, Next.js web, Alembic baseline applying `INITIAL_SCHEMA.sql`, `/healthz` + `/readyz`, Cloud Logging JSON logs, error envelope, config validation, `TaskDispatcher` (inline), Docker Compose (PostgreSQL 16 + GCS emulator), Cloud Run Dockerfiles, CI | **Done** |
+| 1.2 | SQLAlchemy models for identity/tenancy tables; Argon2id password hashing; register / login / logout with server-side sessions (`sessions` table, HttpOnly Secure cookie, CSRF token); rate-limited login | Next |
+| 1.3 | Organization context: membership lookup, active-organization switch, `require_role(...)` dependency over the fixed role list; invitations (hashed tokens, expiry) | |
+| 1.4 | Audit event service (append-only) wired into auth, membership and role changes; request ID on every event | |
+| 1.5 | Tenant A/B isolation test matrix (manipulated UUIDs, cross-org IDs in body/path); web: login, register, invite-accept, org switcher | |
+| 1.6 💳 | GCP dev project: run `operations/GCP_SETUP.md` (Cloud SQL PG16 single zone, bucket, secrets, Artifact Registry, service accounts); deploy `tsdc-migrate`, `tsdc-api`, `tsdc-web` to Cloud Run; GitHub Actions deploy via Workload Identity Federation | Needs approval |
+| ✅ | **Check-in: Gate A** | |
+
+## Phase 2 — Catalogue / PIM (Gate B)
+`BlobStore` adapter (GCS + emulator, V4 signed upload/download, size limit via `x-goog-content-length-range`,
+checksum verification); manufacturers, categories, products, spec versions and approval workflow; suppliers and
+offers; CSV/XLSX import staging run as a Cloud Run Job for large files; catalogue UI. **Check-in: Gate B.**
+
+## Phase 3 — Customers, sites, projects
+CRUD, project wizard (grid-tied), immutable released revisions, autosave. **Check-in.**
+
+## Phase 4 — 2D design studio (Gate C)
+Konva editor, geometry library with tests, layout persistence. **Check-in: Gate C.**
+
+## Phase 5 — Engineering engine (Gate D)
+Standalone `engine/` Python package (no FastAPI/DB/GCP imports); single runs synchronous in the API, batch runs as
+the `tsdc-engine-batch` Cloud Run Job; Cloud Tasks dispatcher implemented here (💳 queue creation).
+Golden vectors need a qualified reviewer. **Check-in: Gate D.**
+
+## Phase 6 — BOM and documents (Gate E)
+BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, stored in GCS, served by signed URL.
+**Check-in: Gate E.**
+
+## Phase 7 — Billing and entitlements
+Payment adapter, webhook verification and idempotency. **Check-in.**
+
+## Phase 8 — Hardening and launch (Gate F) 💳
+Staging + production projects; external HTTPS load balancer, Cloud Armor, custom domain; Cloud Monitoring alerts
+and uptime checks; billing budgets; Cloud SQL HA decision; restore drill; load test. **Check-in: Gate F.**

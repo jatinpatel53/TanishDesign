@@ -1,0 +1,59 @@
+# Database and Data Governance Specification
+
+## Principles
+- PostgreSQL 16 is the authoritative source of truth (Cloud SQL for PostgreSQL in hosted environments). Required extensions: `pgcrypto`, `citext` (both supported on Cloud SQL).
+- UUID primary keys; UTC `timestamptz`; `numeric` for financial/precision-sensitive quantities.
+- Store unit and currency codes explicitly; never rely on UI labels.
+- NULL means unknown/not supplied; zero is a real value.
+- Product identity, technical specifications, supplier offers and inventory are separate entities.
+- Released project revisions, engineering runs, BOMs and commercial documents preserve immutable snapshots.
+- Use soft deletion only where justified; prefer explicit lifecycle status and audit history.
+- Add indexes for tenant filters, natural keys, status, timestamps and frequent joins.
+- Every migration must be reversible where practical and tested against a realistic dataset.
+
+## Core entity groups
+### Identity and tenancy
+organizations, organization_branding, users, memberships, roles, permissions, membership_roles, invitations, sessions, audit_events.
+
+### Catalogue
+product_categories, manufacturers, products, product_specification_versions, product_specification_values, product_documents, product_approvals, compatibility_rules, catalogue_import_jobs, catalogue_import_rows.
+
+### Commercial sourcing
+suppliers, supplier_regions, supplier_offers, price_history, tax_rules, currencies, country_standards.
+
+### Inventory
+warehouses, inventory_items, stock_movements, stock_reservations.
+
+### CRM and project
+customers, customer_contacts, sites, projects, project_revisions, roof_surfaces, roof_obstacles, module_layouts, design_objects.
+
+### Engineering and BOM
+engineering_rulesets, calculation_runs, calculation_findings, engineering_approvals, bom_headers, bom_lines, bom_price_snapshots.
+
+### Documents and billing
+documents, document_revisions, plans, subscriptions, invoices, payment_events, webhook_events.
+
+## Product data model
+A `products` row describes stable product identity: manufacturer, category, model/MPN, product status and identifiers.
+A `product_specification_versions` row describes a revision of technical data, with status draft/review/approved/retired, effective dates, source and approval metadata.
+Typed specification definitions should define key, datatype, unit, category applicability, validation range and whether mandatory. Values are stored in a normalized typed-value model or validated JSONB with a controlled schema. For engineering-critical fields, prefer typed columns or normalized values with database/application validation; do not use arbitrary unvalidated JSON as the only store.
+Supplier offer rows describe price and availability for a region/currency/time interval. They do not modify technical specs.
+Inventory stock movements are append-only transactions; balances are derived or maintained transactionally.
+
+## Required integrity rules
+- Unique `(manufacturer_id, normalized_mpn)` where MPN exists.
+- Unique SKU within its defined owner scope.
+- One current approved specification version per product at a time (enforce via application transaction and/or partial unique index).
+- Offer validity intervals must be coherent.
+- Price must be non-negative; currency must be valid.
+- Released project revision references exact approved product spec versions.
+- BOM quantity >= 0 and unit is explicit.
+- Stock movements must balance and be immutable after posting; corrections use reversal entries.
+- Tenant-owned foreign keys must not permit cross-tenant references.
+
+## Data lifecycle
+Draft -> validated -> submitted for review -> approved -> published -> retired.
+A failed import never partially overwrites approved data. Use staging tables and a transaction for publish. Record source file checksum, importer version, operator, timestamps and row-level validation errors.
+
+## Retention and privacy
+Define retention by jurisdiction and contract. Minimize personal data, support export/deletion workflows where legally required, and retain legally required financial/audit records. Document retention policy before launch.

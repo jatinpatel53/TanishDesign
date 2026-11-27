@@ -1,0 +1,53 @@
+"""Typed, validated configuration. The app refuses to start on a bad config."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AppEnv = Literal["local", "test", "dev", "staging", "production"]
+HOSTED_ENVS: frozenset[str] = frozenset({"dev", "staging", "production"})
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: AppEnv = "local"
+    app_secret_key: SecretStr = Field(min_length=32)
+    database_url: SecretStr
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=2, ge=0, le=50)
+
+    gcp_project_id: str = "local-dev"
+    gcs_bucket_files: str = "tsdc-local-files"
+    gcs_emulator_host: str | None = None
+
+    tasks_backend: Literal["inline", "cloud_tasks"] = "inline"
+    tasks_queue: str | None = None
+
+    cors_origins: list[str] = ["http://localhost:3000"]
+    public_app_url: str = "http://localhost:3000"
+    log_level: str = "INFO"
+
+    @property
+    def is_hosted(self) -> bool:
+        return self.app_env in HOSTED_ENVS
+
+    @model_validator(mode="after")
+    def _check_hosted_rules(self) -> "Settings":
+        if self.is_hosted:
+            if self.gcs_emulator_host:
+                raise ValueError("GCS_EMULATOR_HOST must not be set in hosted environments")
+            if self.gcp_project_id == "local-dev":
+                raise ValueError("GCP_PROJECT_ID must be set in hosted environments")
+            if any("localhost" in o for o in self.cors_origins):
+                raise ValueError("CORS_ORIGINS must not include localhost in hosted environments")
+        if self.tasks_backend == "cloud_tasks" and not self.tasks_queue:
+            raise ValueError("TASKS_QUEUE is required when TASKS_BACKEND=cloud_tasks")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # values come from the environment

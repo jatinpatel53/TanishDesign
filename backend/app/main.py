@@ -1,0 +1,62 @@
+import logging
+import re
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.errors import register_error_handlers
+from app.api.health import router as health_router
+from app.core.config import get_settings
+from app.core.logging import configure_logging, request_id_var, trace_var
+
+_TRACE_RE = re.compile(r"^([0-9a-f]{32})")
+_SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level, settings.gcp_project_id)
+
+    app = FastAPI(
+        title="Tanish Solar Design Cloud API",
+        version=__version__,
+        docs_url=None if settings.app_env == "production" else "/api/docs",
+        openapi_url=None if settings.app_env == "production" else "/api/openapi.json",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "X-Request-ID", "Idempotency-Key"],
+    )
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        incoming = request.headers.get("x-request-id", "")
+        rid = incoming if _SAFE_ID.match(incoming) else str(uuid.uuid4())
+        m = _TRACE_RE.match(request.headers.get("x-cloud-trace-context", ""))
+        rid_token = request_id_var.set(rid)
+        trace_token = trace_var.set(m.group(1) if m else None)
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_var.reset(rid_token)
+            trace_var.reset(trace_token)
+        response.headers["X-Request-ID"] = rid
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        return response
+
+    register_error_handlers(app)
+    app.include_router(health_router)
+    logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
+    return app
+
+
+app = create_app()

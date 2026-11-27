@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@theme {
+  /* Tenant branding overrides --color-brand at runtime (Phase 1 white-label basics). */
+  --color-brand: #0f766e;
+}

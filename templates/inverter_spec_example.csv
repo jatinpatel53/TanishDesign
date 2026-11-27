@@ -1,0 +1,2 @@
+manufacturer_name,model,mpn,mppt_count,strings_per_mppt,max_dc_voltage_v,startup_voltage_v,rated_mppt_voltage_v,mppt_min_voltage_v,mppt_max_voltage_v,max_input_current_per_mppt_a,max_short_circuit_current_per_mppt_a,max_dc_input_power_w,rated_ac_power_w,max_ac_current_a,ac_phases,nominal_ac_voltage_v,certifications,source_reference,datasheet_url,verification_status
+Example Manufacturer,Example 10kW Inverter,EX-INV-10K,2,2,1100,180,600,160,1000,16,20,15000,10000,16.7,3,400,,Example datasheet rev A (fictitious),https://example.invalid/inverter-datasheet.pdf,unverified

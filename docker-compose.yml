@@ -1,0 +1,72 @@
+# Local development: PostgreSQL 16 + Cloud Storage emulator + API + web.
+#   docker compose up --build
+# Web: http://localhost:3000   API: http://localhost:8000/api/docs
+name: tsdc
+
+# Local-only defaults. Put overrides in an optional .env file (never commit it).
+x-api-env: &api-env
+  APP_ENV: local
+  APP_SECRET_KEY: local-dev-secret-key-not-for-hosted-use
+  DATABASE_URL: postgresql+psycopg://tsdc:tsdc@db:5432/tsdc
+  GCP_PROJECT_ID: local-dev
+  GCS_BUCKET_FILES: tsdc-local-files
+  GCS_EMULATOR_HOST: http://gcs:4443
+  TASKS_BACKEND: inline
+  CORS_ORIGINS: '["http://localhost:3000"]'
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tsdc
+      POSTGRES_PASSWORD: tsdc
+      POSTGRES_DB: tsdc
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsdc -d tsdc"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  gcs:
+    # Cloud Storage emulator; the API uses it when GCS_EMULATOR_HOST is set.
+    image: fsouza/fake-gcs-server:1
+    command: ["-scheme", "http", "-port", "4443", "-public-host", "localhost:4443"]
+    ports: ["4443:4443"]
+    volumes: [gcsdata:/storage]
+
+  migrate:
+    # Same command the tsdc-migrate Cloud Run Job runs.
+    image: tsdc-api:local
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["alembic", "upgrade", "head"]
+    env_file: [{ path: .env, required: false }]
+    environment: *api-env
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    image: tsdc-api:local
+    # Hot reload in local dev; the image's default CMD is what Cloud Run runs.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    env_file: [{ path: .env, required: false }]
+    environment: *api-env
+    ports: ["8000:8000"]
+    volumes: ["./backend/app:/app/backend/app:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      gcs: { condition: service_started }
+
+  web:
+    image: tsdc-web:local
+    build: { context: frontend }
+    environment:
+      PORT: "3000"
+      API_BASE_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  gcsdata:

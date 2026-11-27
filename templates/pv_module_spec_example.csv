@@ -1,0 +1,2 @@
+manufacturer_name,model,mpn,rated_power_w,voc_v,vmp_v,isc_a,imp_a,module_length_mm,module_width_mm,max_system_voltage_v,temp_coeff_voc_percent_per_c,temp_coeff_isc_percent_per_c,temp_coeff_pmax_percent_per_c,nmot_c,cell_technology,bifacial,bifaciality_factor_percent,max_series_fuse_a,almm_listed,certifications,source_reference,datasheet_url,verification_status
+Example Manufacturer,Example 550W Module,EX-550,550,49.8,41.9,14.0,13.13,2278,1134,1500,-0.24,0.04,-0.29,42,mono_perc,false,,25,,,Example datasheet rev A (fictitious),https://example.invalid/datasheet.pdf,unverified
