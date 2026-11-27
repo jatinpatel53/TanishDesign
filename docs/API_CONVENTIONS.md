@@ -39,3 +39,16 @@
   bodies (`/api/v1/invitations/preview`, `/accept`), so it never appears in server or Cloud Run request logs.
 - No email provider yet (Open Decision #4): the inviter copies the link. Accepting creates the account if the email
   has none; an existing account must sign in first, and the signed-in email must match the invitation.
+
+## Audit log (Phase 1.4)
+- Every change that matters is written to `audit_events` through `app.audit.record()`, **in the same transaction**
+  as the change, so a rolled-back or rejected request leaves no event. Each row carries the organization, the actor,
+  the resource, the request ID (`X-Request-ID`, the same value as in Cloud Logging) and small JSON metadata.
+- Rows are append-only: a database trigger rejects UPDATE and DELETE. Unknown action names and metadata keys that
+  look like secrets (`password`, `token`, `secret`, `hash`, `cookie`) are refused in code.
+- Recorded actions: `user.registered`, `organization.created`, `auth.login`, `auth.logout`,
+  `auth.organization_switched`, `member.role_changed`, `member.removed`, `member.joined`, `invitation.created`,
+  `invitation.revoked`, `invitation.accepted`. Failed sign-ins stay in `login_attempts`, not in the audit log.
+- `GET /api/v1/organization/audit-events?limit=50&cursor=…&action=…` (owner/admin) returns
+  `{items, next_cursor}`, newest first, active organization only. The cursor is opaque; pass `next_cursor` back.
+- Web: **Activity log** page at `/app/audit`, shown in the header for owners and admins.

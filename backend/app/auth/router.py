@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.errors import AppError
+from app.audit import record
 from app.auth.deps import AuthDep, DbDep, SettingsDep, client_ip
 from app.auth.passwords import hash_password, needs_rehash, verify_password
 from app.auth.schemas import LoginIn, MembershipOut, MeOut, RegisterIn, UserOut
@@ -101,6 +102,23 @@ def register(
         raise AppError(409, "email_taken", "An account with this email already exists") from exc
     db.add(Membership(organization_id=org.id, user_id=user.id, role="owner", status="active"))
     db.flush()
+    record(
+        db,
+        action="user.registered",
+        resource_type="user",
+        resource_id=user.id,
+        organization_id=org.id,
+        actor_user_id=user.id,
+    )
+    record(
+        db,
+        action="organization.created",
+        resource_type="organization",
+        resource_id=org.id,
+        organization_id=org.id,
+        actor_user_id=user.id,
+        metadata={"name": org.name},
+    )
     sess, token = create_session(
         db, settings, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
     )
@@ -133,6 +151,14 @@ def login(
     sess, token = create_session(
         db, settings, user, ip=ip, user_agent=request.headers.get("user-agent")
     )
+    record(
+        db,
+        action="auth.login",
+        resource_type="session",
+        resource_id=sess.id,
+        organization_id=sess.active_organization_id,
+        actor_user_id=user.id,
+    )
     db.commit()
     set_session_cookies(response, settings, token)
     return me_response(db, user, sess)
@@ -141,6 +167,14 @@ def login(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(auth: AuthDep, response: Response, db: DbDep, settings: SettingsDep) -> None:
     revoke_session(db, auth.session)
+    record(
+        db,
+        action="auth.logout",
+        resource_type="session",
+        resource_id=auth.session.id,
+        organization_id=auth.session.active_organization_id,
+        actor_user_id=auth.user.id,
+    )
     db.commit()
     clear_session_cookies(response, settings)
 

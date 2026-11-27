@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Response, status
 from sqlalchemy import func, select, update
 
 from app.api.errors import AppError
+from app.audit import record
 from app.auth.deps import AuthDep, DbDep, OptionalAuthDep, SettingsDep, client_ip
 from app.auth.passwords import hash_password
 from app.auth.router import me_response
@@ -47,7 +48,17 @@ def switch_organization(body: SwitchOrgIn, auth: AuthDep, db: DbDep) -> MeOut:
     if ok is None:
         # 404, not 403: do not reveal whether another tenant's organization exists.
         raise AppError(404, "not_found", "Organization not found")
+    previous = auth.session.active_organization_id
     auth.session.active_organization_id = body.organization_id
+    if previous != body.organization_id:
+        record(
+            db,
+            action="auth.organization_switched",
+            resource_type="organization",
+            resource_id=body.organization_id,
+            organization_id=body.organization_id,
+            actor_user_id=auth.user.id,
+        )
     db.commit()
     return me_response(db, auth.user, auth.session)
 
@@ -123,7 +134,18 @@ def change_role(
         and _owner_count(db, target.organization_id) <= 1
     ):
         raise AppError(409, "last_owner", "An organization must keep at least one owner")
+    old_role = target.role
     target.role = body.role
+    if old_role != body.role:
+        record(
+            db,
+            action="member.role_changed",
+            resource_type="membership",
+            resource_id=target.id,
+            organization_id=tenant.organization_id,
+            actor_user_id=tenant.user_id,
+            metadata={"user_id": str(target.user_id), "from": old_role, "to": body.role},
+        )
     db.commit()
     user = db.get(User, target.user_id)
     assert user is not None  # noqa: S101 - FK guarantees the row
@@ -146,6 +168,15 @@ def remove_member(membership_id: uuid.UUID, tenant: ManagerDep, db: DbDep) -> No
     if target.role == "owner" and _owner_count(db, target.organization_id) <= 1:
         raise AppError(409, "last_owner", "An organization must keep at least one owner")
     target.status = "revoked"
+    record(
+        db,
+        action="member.removed",
+        resource_type="membership",
+        resource_id=target.id,
+        organization_id=tenant.organization_id,
+        actor_user_id=tenant.user_id,
+        metadata={"user_id": str(target.user_id), "role": target.role},
+    )
     db.commit()
 
 
@@ -218,6 +249,16 @@ def create_invitation(
         expires_at=now() + INVITE_TTL,
     )
     db.add(inv)
+    db.flush()
+    record(
+        db,
+        action="invitation.created",
+        resource_type="invitation",
+        resource_id=inv.id,
+        organization_id=tenant.organization_id,
+        actor_user_id=tenant.user_id,
+        metadata={"email": email, "role": body.role},
+    )
     db.commit()
     log.info("invitation created", extra={"fields": {"invitation_id": str(inv.id)}})
     return InvitationCreatedOut(
@@ -241,6 +282,15 @@ def revoke_invitation(invitation_id: uuid.UUID, tenant: ManagerDep, db: DbDep) -
     if inv is None:
         raise AppError(404, "not_found", "Invitation not found")
     inv.status = "revoked"
+    record(
+        db,
+        action="invitation.revoked",
+        resource_type="invitation",
+        resource_id=inv.id,
+        organization_id=tenant.organization_id,
+        actor_user_id=tenant.user_id,
+        metadata={"email": inv.email},
+    )
     db.commit()
 
 
@@ -310,16 +360,34 @@ def accept_invitation(
         )
     )
     if m is None:
-        db.add(
-            Membership(
-                organization_id=inv.organization_id, user_id=user.id, role=inv.role, status="active"
-            )
+        m = Membership(
+            organization_id=inv.organization_id, user_id=user.id, role=inv.role, status="active"
         )
+        db.add(m)
     elif m.status != "active":
         m.status = "active"
         m.role = inv.role
     inv.status = "accepted"
     inv.accepted_at = now()
+    db.flush()
+    record(
+        db,
+        action="invitation.accepted",
+        resource_type="invitation",
+        resource_id=inv.id,
+        organization_id=inv.organization_id,
+        actor_user_id=user.id,
+        metadata={"new_account": auth is None},
+    )
+    record(
+        db,
+        action="member.joined",
+        resource_type="membership",
+        resource_id=m.id,
+        organization_id=inv.organization_id,
+        actor_user_id=user.id,
+        metadata={"role": m.role, "invited_by": str(inv.invited_by) if inv.invited_by else None},
+    )
 
     if auth is not None:
         sess = auth.session

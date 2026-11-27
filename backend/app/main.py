@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
+from app.audit.router import router as audit_router
 from app.auth.router import router as auth_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(tenancy_router)
+    app.include_router(audit_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

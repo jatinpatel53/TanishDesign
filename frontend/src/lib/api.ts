@@ -50,3 +50,16 @@ export async function serverGet<T>(path: string): Promise<T | null> {
 
 /** The signed-in user, or null. */
 export const getMe = () => serverGet<Me>("/auth/me");
+
+export type AuditEvent = {
+  id: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  actor: { user_id: string; email: string; full_name: string } | null;
+  request_id: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AuditPage = { items: AuditEvent[]; next_cursor: string | null };

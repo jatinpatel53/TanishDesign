@@ -1,0 +1,66 @@
+"""Write audit events in the same transaction as the change they describe, so an event
+exists only if the change was committed. Rows are append-only (database trigger)."""
+
+import uuid
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core.logging import request_id_var
+from app.db.models import AuditEvent
+
+# Every action the application records. Keep this list in sync with docs/API_CONVENTIONS.md.
+ACTIONS: frozenset[str] = frozenset(
+    {
+        "user.registered",
+        "organization.created",
+        "auth.login",
+        "auth.logout",
+        "auth.organization_switched",
+        "member.role_changed",
+        "member.removed",
+        "member.joined",
+        "invitation.created",
+        "invitation.revoked",
+        "invitation.accepted",
+    }
+)
+
+# Never store secrets in audit metadata, even by accident.
+_FORBIDDEN_KEYS = ("password", "token", "secret", "hash", "cookie")
+
+
+def _check_metadata(meta: dict[str, Any]) -> None:
+    for key in meta:
+        k = key.lower()
+        if any(bad in k for bad in _FORBIDDEN_KEYS):
+            raise ValueError(f"audit metadata key not allowed: {key}")
+
+
+def record(
+    db: Session,
+    *,
+    action: str,
+    resource_type: str,
+    resource_id: uuid.UUID | None,
+    organization_id: uuid.UUID | None,
+    actor_user_id: uuid.UUID | None,
+    metadata: dict[str, Any] | None = None,
+) -> AuditEvent:
+    """Add an audit event to the current transaction. The caller commits."""
+    if action not in ACTIONS:
+        raise ValueError(f"unknown audit action: {action}")
+    meta = metadata or {}
+    _check_metadata(meta)
+    rid = request_id_var.get()
+    event = AuditEvent(
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        request_id=rid,
+        metadata_=meta,
+    )
+    db.add(event)
+    return event

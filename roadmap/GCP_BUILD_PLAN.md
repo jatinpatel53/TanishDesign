@@ -10,8 +10,8 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | 1.1 | Repo scaffold: FastAPI API, Next.js web, Alembic baseline applying `INITIAL_SCHEMA.sql`, `/healthz` + `/readyz`, Cloud Logging JSON logs, error envelope, config validation, `TaskDispatcher` (inline), Docker Compose (PostgreSQL 16 + GCS emulator), Cloud Run Dockerfiles, CI | **Done** |
 | 1.2 | SQLAlchemy models for identity/tenancy tables; Argon2id password hashing; register / login / logout with server-side sessions (`sessions` table, HttpOnly Secure cookie, CSRF token); rate-limited login | **Done** |
 | 1.3 | Organization context: membership lookup, active-organization switch, `require_role(...)` dependency over the fixed role list; invitations (hashed tokens, expiry) | **Done** |
-| 1.4 | Audit event service (append-only) wired into auth, membership and role changes; request ID on every event | Next |
-| 1.5 | Tenant A/B isolation test matrix (manipulated UUIDs, cross-org IDs in body/path); web: login, register, invite-accept, org switcher | |
+| 1.4 | Audit event service (append-only) wired into auth, membership and role changes; request ID on every event; activity log page | **Done** |
+| 1.5 | Tenant A/B isolation test matrix (manipulated UUIDs, cross-org IDs in body/path); web: login, register, invite-accept, org switcher | Next |
 | 1.6 💳 | GCP dev project: run `operations/GCP_SETUP.md` (Cloud SQL PG16 single zone, bucket, secrets, Artifact Registry, service accounts); deploy `tsdc-migrate`, `tsdc-api`, `tsdc-web` to Cloud Run; GitHub Actions deploy via Workload Identity Federation | Needs approval |
 | ✅ | **Check-in: Gate A** | |
 

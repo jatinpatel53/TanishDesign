@@ -1,12 +1,16 @@
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+
+if TYPE_CHECKING:
+    from tests.clients import Client
 
 # Safe defaults so the app imports without a real environment.
 os.environ.setdefault("APP_ENV", "test")
@@ -66,3 +70,20 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         )
     eng.dispose()
     yield migrated_db
+
+
+@pytest.fixture
+def new_client(clean_db: str) -> "Iterator[Callable[[], Client]]":
+    """Make simulated browsers (separate cookie jars); all are closed after the test."""
+    from tests.clients import Client
+
+    made: list[Client] = []
+
+    def make() -> Client:
+        cl = Client()
+        made.append(cl)
+        return cl
+
+    yield make
+    for cl in made:
+        cl.c.close()

@@ -3,9 +3,10 @@ these classes only map it. Never create tables from these models."""
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Text, text
-from sqlalchemy.dialects.postgresql import CITEXT, INET, UUID
+from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLES: tuple[str, ...] = (
@@ -99,4 +100,23 @@ class Invitation(Base):
     status: Mapped[str] = mapped_column(Text, server_default="pending")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _ts()
+
+
+class AuditEvent(Base):
+    """Append-only: a database trigger rejects UPDATE and DELETE. Write through
+    app.audit.record() so the request ID and actor are always filled in."""
+
+    __tablename__ = "audit_events"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    acting_as_platform: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    action: Mapped[str] = mapped_column(Text)
+    resource_type: Mapped[str] = mapped_column(Text)
+    resource_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    request_id: Mapped[str | None] = mapped_column(Text)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, server_default=text("'{}'::jsonb")
+    )
     created_at: Mapped[datetime] = _ts()
