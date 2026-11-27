@@ -205,6 +205,65 @@ def main() -> int:
     )
     check("disallowed file type refused", st == 422, bad)
 
+    # Catalogue: the owner drafts a module, a separate approver approves it.
+    st, inv2 = owner.call(
+        "POST",
+        "/api/v1/organization/invitations",
+        {"email": f"approver-{run}@example.com", "role": "catalogue_approver"},
+    )
+    approver = Browser(args.web)
+    if st == 201:
+        approver.call(
+            "POST",
+            "/api/v1/invitations/accept",
+            {
+                "token": str(inv2["accept_url"]).split("#", 1)[1],
+                "full_name": "Smoke Approver",
+                "password": PASSWORD,
+            },
+        )
+    st, maker = owner.call(
+        "POST", "/api/v1/catalogue/manufacturers", {"name": f"Smoke Maker {run}"}
+    )
+    check("create manufacturer", st == 201, maker)
+    st, prod = owner.call(
+        "POST",
+        "/api/v1/catalogue/products",
+        {
+            "category_code": "pv_module",
+            "manufacturer_id": (maker or {}).get("id"),
+            "model": "Smoke 550",
+            "mpn": f"SMK-{run}",
+        },
+    )
+    check("create product", st == 201, prod)
+    if st == 201:
+        vurl = f"/api/v1/catalogue/products/{prod['id']}/versions/{prod['versions'][0]['id']}"
+        spec = {
+            "pmax_w": 550,
+            "voc_v": 49.6,
+            "isc_a": 13.9,
+            "vmp_v": 41.8,
+            "imp_a": 13.16,
+            "max_system_voltage_v": 1500,
+            "length_mm": 2278,
+            "width_mm": 1134,
+        }
+        st, _ = owner.call(
+            "PATCH", vurl, {"specification": spec, "source_reference": "Smoke datasheet"}
+        )
+        check("fill specification", st == 200, st)
+        st, _ = owner.call("POST", vurl + "/submit")
+        check("submit for review", st == 200, st)
+        st, body = owner.call("POST", vurl + "/approve", {})
+        check("author cannot approve own version", st == 403, (st, body))
+        st, done = approver.call("POST", vurl + "/approve", {"note": "smoke"})
+        check("approver approves", st == 200 and done["current_version"] is not None, done)
+        st, body = owner.call("PATCH", vurl, {"specification": {}})
+        check("approved version is frozen", st == 409, (st, body))
+        st, _ = other.call("GET", f"/api/v1/catalogue/products/{prod['id']}")
+        check("other tenant cannot see our product", st == 404, st)
+
     for path in ("/app", "/app/members", "/app/audit", "/invite", "/login"):
         st, _ = owner.call("GET", path)
         check(f"page {path}", st == 200, st)

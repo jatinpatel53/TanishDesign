@@ -25,6 +25,15 @@ ACTIONS: frozenset[str] = frozenset(
         "invitation.accepted",
         "file.uploaded",
         "file.rejected",
+        "catalogue.manufacturer_created",
+        "product.created",
+        "product.updated",
+        "spec_version.created",
+        "spec_version.updated",
+        "spec_version.submitted",
+        "spec_version.returned",
+        "spec_version.approved",
+        "spec_version.retired",
     }
 )
 

@@ -2,10 +2,10 @@
 these classes only map it. Never create tables from these models."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Text, text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Text, text
 from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -140,3 +140,66 @@ class StoredFile(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Manufacturer(Base):
+    __tablename__ = "manufacturers"
+    id: Mapped[uuid.UUID] = _pk()
+    name: Mapped[str] = mapped_column(Text)
+    normalized_name: Mapped[str] = mapped_column(Text)
+    website_url: Mapped[str | None] = mapped_column(Text)
+    country_code: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="active")
+    owner_organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class ProductCategory(Base):
+    __tablename__ = "product_categories"
+    id: Mapped[uuid.UUID] = _pk()
+    code: Mapped[str] = mapped_column(Text, unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
+class Product(Base):
+    """Stable identity. owner_organization_id NULL = global record (read-only to tenants)."""
+
+    __tablename__ = "products"
+    id: Mapped[uuid.UUID] = _pk()
+    manufacturer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("manufacturers.id"))
+    category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_categories.id"))
+    model: Mapped[str] = mapped_column(Text)
+    mpn: Mapped[str | None] = mapped_column(Text)
+    normalized_mpn: Mapped[str | None] = mapped_column(Text)
+    sku: Mapped[str | None] = mapped_column(Text)
+    gtin: Mapped[str | None] = mapped_column(Text)
+    country_of_origin: Mapped[str | None] = mapped_column(Text)
+    hsn_code: Mapped[str | None] = mapped_column(Text)
+    owner_organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    lifecycle_status: Mapped[str] = mapped_column(Text, server_default="draft")
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class SpecVersion(Base):
+    """Technical data revision. Approved versions are frozen by a database trigger."""
+
+    __tablename__ = "product_specification_versions"
+    id: Mapped[uuid.UUID] = _pk()
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    version_number: Mapped[int] = mapped_column()
+    status: Mapped[str] = mapped_column(Text, server_default="draft")
+    specification: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    datasheet_file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    effective_from: Mapped[date | None] = mapped_column(Date)
+    effective_to: Mapped[date | None] = mapped_column(Date)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    last_edited_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _ts()

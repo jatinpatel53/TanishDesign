@@ -1,7 +1,5 @@
 """Read-only audit log for the active organization. Owners and admins only."""
 
-import base64
-import binascii
 import uuid
 from datetime import datetime
 from typing import Annotated, Any
@@ -11,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, or_, select
 
 from app.api.errors import AppError
+from app.api.pagination import decode_cursor, encode_cursor
 from app.audit.service import ACTIONS
 from app.auth.deps import DbDep
 from app.db.models import AuditEvent, User
@@ -41,20 +40,6 @@ class AuditPageOut(BaseModel):
     next_cursor: str | None
 
 
-def _encode_cursor(ev: AuditEvent) -> str:
-    raw = f"{ev.created_at.isoformat()}|{ev.id}".encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
-        ts, eid = raw.split("|", 1)
-        return datetime.fromisoformat(ts), uuid.UUID(eid)
-    except (binascii.Error, UnicodeDecodeError, ValueError) as exc:
-        raise AppError(422, "invalid_cursor", "The cursor is not valid") from exc
-
-
 @router.get("/audit-events")
 def list_audit_events(
     tenant: ManagerDep,
@@ -74,7 +59,7 @@ def list_audit_events(
             raise AppError(422, "invalid_action", "Unknown action filter")
         q = q.where(AuditEvent.action == action)
     if cursor is not None:
-        ts, eid = _decode_cursor(cursor)
+        ts, eid = decode_cursor(cursor)
         q = q.where(
             or_(
                 AuditEvent.created_at < ts,
@@ -98,5 +83,7 @@ def list_audit_events(
         )
         for ev, u in page
     ]
-    next_cursor = _encode_cursor(page[-1][0]) if len(rows) > limit else None
+    next_cursor = (
+        encode_cursor(page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+    )
     return AuditPageOut(items=items, next_cursor=next_cursor)

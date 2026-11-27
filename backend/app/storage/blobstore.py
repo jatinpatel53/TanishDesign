@@ -45,7 +45,7 @@ class BlobStore(Protocol):
 def content_disposition(filename: str) -> str:
     """attachment; with an ASCII fallback and an RFC 5987 UTF-8 name. Never inline."""
     ascii_name = "".join(
-        c if c.isascii() and c.isprintable() and c not in '"\;' else "_" for c in filename
+        c if c.isascii() and c.isprintable() and c not in '"\\;' else "_" for c in filename
     )
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename, safe='')}"
 

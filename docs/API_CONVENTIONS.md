@@ -75,3 +75,23 @@
   The original name is cleaned (no paths or control characters) and only used for `Content-Disposition:
   attachment` on download (5-minute signed URL). Files are never served inline.
 - Audit: `file.uploaded`, `file.rejected`. Virus scanning is not in place yet; it is tracked for Phase 8.
+
+## Catalogue (Phase 2.2)
+- Base path `/api/v1/catalogue`. Tenants see their own records plus **approved** global records
+  (`owner_organization_id` NULL); global records are read-only (403 `global_read_only`), global drafts are invisible.
+- Manufacturers are private per organization (no cross-tenant name clashes or leaks); a name that matches a global
+  manufacturer returns 409 with the existing ID. Names and part numbers are normalised for duplicate detection
+  (`JKM-550M 72HL4/V` = `jkm550m72hl4v`); a duplicate returns 409 with `details.existing_product_id`.
+- Technical data lives only in specification versions: `draft → in_review → approved`, a returned review goes back to
+  `draft` with a note. Approving retires the previous approved version (its `effective_to` is set). One open version
+  per product; approved and retired versions are frozen by a database trigger.
+- Typed fields per category (`GET /categories` returns them with units, limits and required flags). Unknown values are
+  left out, never stored as 0; unknown keys, wrong types and out-of-range values return 422 with a list.
+  Required fields and a source reference are needed before a version can be sent for review.
+- Roles: owner, admin and catalogue editor create and edit; owner, admin and catalogue approver approve. Nobody
+  approves a version they created, edited or submitted (API 403 `separation_of_duties`, plus a database check).
+  A one-person company therefore needs a second member with an approver role before anything can be approved.
+- Manufacturer and part number lock after the first approval; SKU, GTIN and HSN can still change.
+- A version's datasheet must be a `ready` PDF from the same organization's stored files.
+- Audit: `catalogue.manufacturer_created`, `product.created`, `product.updated`, `spec_version.created|updated|
+  submitted|returned|approved|retired`.

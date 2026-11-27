@@ -35,7 +35,7 @@ documents, document_revisions, plans, subscriptions, invoices, payment_events, w
 
 ## Product data model
 A `products` row describes stable product identity: manufacturer, category, model/MPN, product status and identifiers.
-A `product_specification_versions` row describes a revision of technical data, with status draft/review/approved/retired, effective dates, source and approval metadata.
+A `product_specification_versions` row describes a revision of technical data, with status draft/review/approved/retired, effective dates, source and approval metadata. Specification values are stored as JSON keyed by the typed field list in `backend/app/catalogue/specs.py` (unknown = key absent). Migration 0004 adds `manufacturers.owner_organization_id`, `datasheet_file_id` (to `stored_files`), reviewer columns and the one-open-version index.
 Typed specification definitions should define key, datatype, unit, category applicability, validation range and whether mandatory. Values are stored in a normalized typed-value model or validated JSONB with a controlled schema. For engineering-critical fields, prefer typed columns or normalized values with database/application validation; do not use arbitrary unvalidated JSON as the only store.
 Supplier offer rows describe price and availability for a region/currency/time interval. They do not modify technical specs.
 Inventory stock movements are append-only transactions; balances are derived or maintained transactionally.
