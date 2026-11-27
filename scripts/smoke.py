@@ -1,0 +1,158 @@
+"""End-to-end smoke test against a running stack. Standard library only.
+
+    python scripts/smoke.py                       # host: web on :3000, api on :8000
+    docker compose run --rm --no-deps -v ./scripts:/scripts api \
+        python /scripts/smoke.py --web http://web:3000 --api http://api:8000
+
+Creates throwaway users with random emails. Exit code 0 means every check passed.
+Never point this at production."""
+
+import argparse
+import http.cookiejar
+import json
+import secrets
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+PASSWORD = "smoke-test-password-" + secrets.token_hex(4)
+failures: list[str] = []
+
+
+class Browser:
+    """One cookie jar, like one browser. Sends the CSRF header on writes."""
+
+    def __init__(self, base: str) -> None:
+        self.base = base.rstrip("/")
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def csrf(self) -> str:
+        return next((c.value for c in self.jar if c.name == "tsdc_csrf"), "")
+
+    def call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        data = None if body is None else json.dumps(body).encode()
+        req = urllib.request.Request(self.base + path, data=data, method=method)  # noqa: S310
+        req.add_header("Content-Type", "application/json")
+        if method != "GET":
+            req.add_header("X-CSRF-Token", self.csrf())
+        try:
+            with self.opener.open(req, timeout=15) as res:
+                raw = res.read()
+                status = res.status
+        except urllib.error.HTTPError as err:
+            raw, status = err.read(), err.code
+        try:
+            return status, json.loads(raw) if raw else None
+        except ValueError:
+            return status, raw.decode(errors="replace")
+
+
+def check(name: str, ok: bool, detail: object = "") -> None:
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  -> {detail}"))
+    if not ok:
+        failures.append(name)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--web", default="http://localhost:3000")
+    ap.add_argument("--api", default="http://localhost:8000")
+    args = ap.parse_args()
+    run = secrets.token_hex(3)
+    owner_email, eng_email, other_email = (
+        f"{p}-{run}@example.com" for p in ("owner", "eng", "other")
+    )
+
+    st, body = Browser(args.api).call("GET", "/readyz")
+    check("api ready", st == 200 and body.get("status") == "ready", body)
+
+    owner = Browser(args.web)
+    st, me = owner.call(
+        "POST",
+        "/api/v1/auth/register",
+        {
+            "email": owner_email,
+            "full_name": "Smoke Owner",
+            "password": PASSWORD,
+            "organization_name": f"Smoke Org {run}",
+        },
+    )
+    check("register owner", st == 201 and bool(owner.csrf()), me)
+
+    st, inv = owner.call(
+        "POST", "/api/v1/organization/invitations", {"email": eng_email, "role": "engineer"}
+    )
+    check("create invitation", st == 201 and "/invite#" in str((inv or {}).get("accept_url")), inv)
+    token = str(inv["accept_url"]).split("#", 1)[1] if st == 201 else ""
+
+    eng = Browser(args.web)
+    st, body = eng.call(
+        "POST",
+        "/api/v1/invitations/accept",
+        {"token": token, "full_name": "Smoke Engineer", "password": PASSWORD},
+    )
+    check("accept invitation", st == 200, body)
+    st, body = eng.call("POST", "/api/v1/invitations/accept", {"token": token})
+    check("invitation is single use", st in (403, 410), (st, body))
+
+    st, members = owner.call("GET", "/api/v1/organization/members")
+    emails = {m["email"] for m in members} if st == 200 else set()
+    check("members list", emails == {owner_email, eng_email}, members)
+    eng_mid = next((m["membership_id"] for m in members if m["email"] == eng_email), None)
+
+    st, audit = owner.call("GET", "/api/v1/organization/audit-events")
+    actions = {e["action"] for e in audit["items"]} if st == 200 else set()
+    check(
+        "audit log has events",
+        {"organization.created", "invitation.created", "member.joined"} <= actions,
+        actions,
+    )
+    check(
+        "audit events carry request ids",
+        st == 200 and all(e["request_id"] for e in audit["items"]),
+        audit,
+    )
+    st, _ = eng.call("GET", "/api/v1/organization/audit-events")
+    check("engineer cannot read audit log", st == 403, st)
+
+    other = Browser(args.web)
+    st, _ = other.call(
+        "POST",
+        "/api/v1/auth/register",
+        {
+            "email": other_email,
+            "full_name": "Other Owner",
+            "password": PASSWORD,
+            "organization_name": f"Other Org {run}",
+        },
+    )
+    check("register second tenant", st == 201, st)
+    st, _ = other.call("PATCH", f"/api/v1/organization/members/{eng_mid}", {"role": "viewer"})
+    check("other tenant cannot change our member", st == 404, st)
+    st, _ = other.call("DELETE", f"/api/v1/organization/members/{eng_mid}")
+    check("other tenant cannot remove our member", st == 404, st)
+    st, members_after = owner.call("GET", "/api/v1/organization/members")
+    check(
+        "our members unchanged",
+        {(m["email"], m["role"]) for m in members_after}
+        == {(owner_email, "owner"), (eng_email, "engineer")},
+        members_after,
+    )
+
+    for path in ("/app", "/app/members", "/app/audit", "/invite", "/login"):
+        st, _ = owner.call("GET", path)
+        check(f"page {path}", st == 200, st)
+
+    st, _ = owner.call("POST", "/api/v1/auth/logout")
+    check("logout", st == 204, st)
+    st, _ = owner.call("GET", "/api/v1/auth/me")
+    check("signed out session is rejected", st == 401, st)
+
+    print(f"\n{'ALL PASSED' if not failures else f'{len(failures)} FAILED'}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

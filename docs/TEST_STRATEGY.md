@@ -21,5 +21,20 @@
 - Container images build for `linux/amd64` (Cloud Run).
 - E2E smoke test in staging (Cloud Run) before release.
 
+## Tenant isolation (Phase 1.5)
+`backend/tests/test_isolation.py` builds two organizations (A and B) plus a user who belongs to both with different
+roles, then checks:
+- every member and invitation write from Org A against Org B's IDs (and random UUIDs) returns 404 and changes
+  nothing in Org B, including its audit log;
+- malformed IDs return 404/422, never a server error; switching to a foreign organization returns 404;
+- request bodies with unknown fields such as `organization_id` or `user_id` are refused with 422;
+- lists in Org A never contain Org B's members, invitations or audit events;
+- the role always comes from the active organization (admin in A is only a viewer in B);
+- a removed member or a suspended organization loses access on the very next request.
+Every new tenant-scoped endpoint must be added to this matrix in the same change.
+
+`scripts/smoke.py` repeats the main journey over HTTP against a running stack (local compose now, Cloud Run
+staging later). It uses only the Python standard library and must never be pointed at production.
+
 ## Test data
 Use synthetic catalogue and customer data in development. Mark fixture product specs as test-only; never allow them to appear in production released designs.

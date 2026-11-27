@@ -84,9 +84,26 @@ export default function InviteAccept() {
               Accept invitation
             </button>
           ) : me ? (
-            <p className="text-sm text-slate-700">
-              You are signed in as {me.user.email}. Sign out and sign in as {preview.email} to accept.
-            </p>
+            <div className="space-y-3 text-sm text-slate-700">
+              <p>
+                You are signed in as {me.user.email}. This invitation is for {preview.email}. Sign out, then sign in
+                or create an account with that email to accept.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await apiPost("/auth/logout");
+                  setMe(null);
+                  setBusy(false);
+                  router.refresh();
+                }}
+                className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-60"
+              >
+                Sign out of {me.user.email}
+              </button>
+            </div>
           ) : preview.account_exists ? (
             <p className="text-sm text-slate-700">
               You already have an account.{" "}

@@ -52,3 +52,10 @@
 - `GET /api/v1/organization/audit-events?limit=50&cursor=…&action=…` (owner/admin) returns
   `{items, next_cursor}`, newest first, active organization only. The cursor is opaque; pass `next_cursor` back.
 - Web: **Activity log** page at `/app/audit`, shown in the header for owners and admins.
+
+## Hardening (Phase 1.5)
+- Request bodies reject unknown fields with 422 (`app/api/schemas.py: StrictIn`). Tenant and actor IDs are always
+  derived on the server; a body that carries `organization_id`, `user_id` or similar is refused, not ignored.
+- If the session's active organization stops being valid (membership removed, organization suspended),
+  `GET /api/v1/auth/me` moves the session to the user's first remaining organization, or to none. Tenant routes
+  in the meantime return 403 `not_a_member`.

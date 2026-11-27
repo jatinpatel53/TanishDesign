@@ -2,10 +2,11 @@ import uuid
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.api.schemas import StrictIn
 from app.auth.passwords import MAX_LENGTH, MIN_LENGTH
 
 
-class RegisterIn(BaseModel):
+class RegisterIn(StrictIn):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=200)
     password: str = Field(min_length=MIN_LENGTH, max_length=MAX_LENGTH)
@@ -20,7 +21,7 @@ class RegisterIn(BaseModel):
         return v
 
 
-class LoginIn(BaseModel):
+class LoginIn(StrictIn):
     email: EmailStr
     password: str = Field(min_length=1, max_length=MAX_LENGTH)
 

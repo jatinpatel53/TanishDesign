@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.api.schemas import StrictIn
 from app.auth.passwords import MAX_LENGTH, MIN_LENGTH
 
 Role = Literal[
@@ -19,7 +20,7 @@ Role = Literal[
 ]
 
 
-class SwitchOrgIn(BaseModel):
+class SwitchOrgIn(StrictIn):
     organization_id: uuid.UUID
 
 
@@ -32,11 +33,11 @@ class MemberOut(BaseModel):
     joined_at: datetime
 
 
-class RoleChangeIn(BaseModel):
+class RoleChangeIn(StrictIn):
     role: Role
 
 
-class InviteIn(BaseModel):
+class InviteIn(StrictIn):
     email: EmailStr
     role: Role
 
@@ -64,7 +65,7 @@ class InvitationPreviewOut(BaseModel):
     account_exists: bool
 
 
-class TokenIn(BaseModel):
+class TokenIn(StrictIn):
     # Sent in the body, never the URL, so tokens stay out of request logs.
     token: str = Field(min_length=20, max_length=200)
 

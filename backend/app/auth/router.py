@@ -43,6 +43,13 @@ def me_response(db: Session, user: User, sess: UserSession) -> MeOut:
         )
         .order_by(Organization.name)
     ).all()
+    # The active organization may have gone away (membership removed, org suspended).
+    # Fall back to the first remaining one so the session never points at a lost tenant.
+    valid = {oid for _, oid, _, _ in rows}
+    fallback = rows[0][1] if rows else None
+    if sess.active_organization_id not in valid and sess.active_organization_id != fallback:
+        sess.active_organization_id = fallback
+        db.commit()
     return MeOut(
         user=UserOut(id=user.id, email=user.email, full_name=user.full_name),
         active_organization_id=sess.active_organization_id,

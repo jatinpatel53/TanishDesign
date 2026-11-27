@@ -68,16 +68,16 @@ def test_cannot_touch_other_tenants_members_or_invitations(
     assert len(b.get("/api/v1/organization/invitations").json()) == 1
 
 
-def test_org_id_in_body_is_ignored(new_client: Callable[[], Client]) -> None:
+def test_org_id_in_body_is_rejected(new_client: Callable[[], Client]) -> None:
     a = signup(new_client, "a@example.com", "Org A")
     b = signup(new_client, "b@example.com", "Org B")
     r = a.post(
         "/api/v1/organization/invitations",
         {"email": "x@example.com", "role": "viewer", "organization_id": org_id(b)},
     )
-    assert r.status_code == 201
+    assert r.status_code == 422  # unknown fields are refused, never silently used
     assert b.get("/api/v1/organization/invitations").json() == []
-    assert len(a.get("/api/v1/organization/invitations").json()) == 1
+    assert a.get("/api/v1/organization/invitations").json() == []
 
 
 # ---------------------------------------------------------------- invitations
