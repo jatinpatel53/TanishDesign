@@ -26,6 +26,7 @@ def test_hosted_env_ok() -> None:
         **BASE,
         app_env="dev",
         gcp_project_id="tsdc-dev",
+        gcs_emulator_host=None,  # ignore GCS_EMULATOR_HOST from a docker compose environment
         cors_origins=["https://tsdc-web-abc.a.run.app"],
     )
     assert s.is_hosted

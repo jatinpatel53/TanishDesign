@@ -1,0 +1,15 @@
+// Mirrors the fixed role list in database/INITIAL_SCHEMA.sql (memberships.role).
+export const ROLE_LABEL: Record<string, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  engineer: "Designer / Engineer",
+  sales: "Sales",
+  procurement: "Procurement",
+  warehouse: "Warehouse",
+  catalogue_editor: "Catalogue editor",
+  catalogue_approver: "Catalogue approver",
+  viewer: "Viewer",
+};
+
+export const ROLES = Object.keys(ROLE_LABEL);
+export const MANAGER_ROLES = new Set(["owner", "admin"]);

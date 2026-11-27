@@ -25,14 +25,28 @@ export async function getReadiness(): Promise<Readiness | null> {
   }
 }
 
-/** The signed-in user, or null. Forwards the browser's cookies to the API. */
-export async function getMe(): Promise<Me | null> {
+export type Member = {
+  membership_id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  joined_at: string;
+};
+
+export type Invitation = { id: string; email: string; role: string; status: string; expires_at: string; created_at: string };
+
+/** Server-side GET to the API with the browser's cookies. Returns null on 401/403. */
+export async function serverGet<T>(path: string): Promise<T | null> {
   const jar = await cookies();
-  const res = await fetch(`${apiBaseUrl()}/api/v1/auth/me`, {
+  const res = await fetch(`${apiBaseUrl()}/api/v1${path}`, {
     headers: { cookie: jar.toString() },
     cache: "no-store",
   });
-  if (res.status === 401) return null;
+  if (res.status === 401 || res.status === 403 || res.status === 409) return null;
   if (!res.ok) throw new Error(`API error ${res.status}`);
-  return (await res.json()) as Me;
+  return (await res.json()) as T;
 }
+
+/** The signed-in user, or null. */
+export const getMe = () => serverGet<Me>("/auth/me");

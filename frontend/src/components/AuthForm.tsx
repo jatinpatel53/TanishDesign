@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { apiPost, describeError } from "@/lib/client";
+import { apiPost, describeError, safeNext } from "@/lib/client";
 
 type Mode = "login" | "register";
 
@@ -27,7 +27,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       setError(describeError(res.error));
       return;
     }
-    router.push("/app");
+    router.push(safeNext());
     router.refresh();
   }
 

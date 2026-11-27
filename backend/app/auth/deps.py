@@ -17,20 +17,34 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
-def current_auth(request: Request, db: DbDep, settings: SettingsDep) -> AuthContext:
-    token = request.cookies.get(SESSION_COOKIE)
-    ctx = resolve_session(db, settings, token) if token else None
-    if ctx is None:
-        raise AppError(401, "unauthenticated", "Sign in required")
+def _check_csrf(request: Request, settings: Settings, ctx: AuthContext) -> None:
     if request.method not in _SAFE_METHODS:
         expected = csrf_for(ctx.raw_token, settings.app_secret_key.get_secret_value())
         sent = request.headers.get(CSRF_HEADER, "")
         if not hmac.compare_digest(sent, expected):
             raise AppError(403, "csrf_failed", "Missing or invalid CSRF token")
+
+
+def current_auth(request: Request, db: DbDep, settings: SettingsDep) -> AuthContext:
+    token = request.cookies.get(SESSION_COOKIE)
+    ctx = resolve_session(db, settings, token) if token else None
+    if ctx is None:
+        raise AppError(401, "unauthenticated", "Sign in required")
+    _check_csrf(request, settings, ctx)
+    return ctx
+
+
+def optional_auth(request: Request, db: DbDep, settings: SettingsDep) -> AuthContext | None:
+    """Signed-in context if a valid session exists, else None. CSRF applies when signed in."""
+    token = request.cookies.get(SESSION_COOKIE)
+    ctx = resolve_session(db, settings, token) if token else None
+    if ctx is not None:
+        _check_csrf(request, settings, ctx)
     return ctx
 
 
 AuthDep = Annotated[AuthContext, Depends(current_auth)]
+OptionalAuthDep = Annotated[AuthContext | None, Depends(optional_auth)]
 
 
 def client_ip(request: Request) -> str | None:

@@ -23,3 +23,19 @@
 - The browser always calls the API through the web app's same-origin `/api/*` proxy, because Cloud Run's
   `*.run.app` hosts are different sites and would block the session cookie. A load balancer with path routing
   can replace the proxy once a custom domain exists.
+
+## Organizations, roles and invitations (Phase 1.3)
+- Tenant context = the session's active organization **plus** a live active-membership check on every request
+  (`app/tenancy/context.py`). A removed member loses access on their next request.
+- `POST /api/v1/auth/active-organization {organization_id}` switches organization; an organization the user
+  is not a member of returns 404 (never 403), so other tenants' IDs cannot be probed.
+- `/api/v1/organization/...` always means the active organization. There is no organization ID in these paths.
+  - `GET members` (any member); `PATCH members/{id} {role}` and `DELETE members/{id}` (owner/admin).
+  - `GET/POST invitations`, `DELETE invitations/{id}` (owner/admin).
+- Role rules: owner and admin manage members; only an owner can grant, change or remove the owner role; nobody
+  changes their own membership; an organization always keeps at least one owner.
+- Invitations: random token, only its SHA-256 stored, valid 7 days, single use; a new invitation for the same email
+  replaces the pending one. The accept link is `/invite#<token>`: the token sits in the URL fragment and in POST
+  bodies (`/api/v1/invitations/preview`, `/accept`), so it never appears in server or Cloud Run request logs.
+- No email provider yet (Open Decision #4): the inviter copies the link. Accepting creates the account if the email
+  has none; an existing account must sign in first, and the signed-in email must match the invitation.

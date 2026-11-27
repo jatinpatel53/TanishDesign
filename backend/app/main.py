@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.auth.router import router as auth_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
+from app.tenancy.router import router as tenancy_router
 
 _TRACE_RE = re.compile(r"^([0-9a-f]{32})")
 _SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(tenancy_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

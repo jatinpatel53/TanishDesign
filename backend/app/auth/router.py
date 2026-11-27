@@ -31,7 +31,7 @@ def _slugify(name: str) -> str:
     return f"{base}-{secrets.token_hex(3)}"
 
 
-def _me(db: Session, user: User, sess: UserSession) -> MeOut:
+def me_response(db: Session, user: User, sess: UserSession) -> MeOut:
     rows = db.execute(
         select(Membership.role, Organization.id, Organization.name, Organization.slug)
         .join(Organization, Organization.id == Membership.organization_id)
@@ -107,7 +107,7 @@ def register(
     db.commit()
     set_session_cookies(response, settings, token)
     log.info("user registered", extra={"fields": {"user_id": str(user.id)}})
-    return _me(db, user, sess)
+    return me_response(db, user, sess)
 
 
 @router.post("/login")
@@ -135,7 +135,7 @@ def login(
     )
     db.commit()
     set_session_cookies(response, settings, token)
-    return _me(db, user, sess)
+    return me_response(db, user, sess)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -147,4 +147,4 @@ def logout(auth: AuthDep, response: Response, db: DbDep, settings: SettingsDep) 
 
 @router.get("/me")
 def me(auth: AuthDep, db: DbDep) -> MeOut:
-    return _me(db, auth.user, auth.session)
+    return me_response(db, auth.user, auth.session)

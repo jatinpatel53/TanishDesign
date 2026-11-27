@@ -7,10 +7,12 @@ function csrfToken(): string {
   return m ? decodeURIComponent(m[1]) : "";
 }
 
+export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+
 /** Browser-side call through the same-origin /api proxy, with the CSRF header attached. */
-export async function apiPost<T>(path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: ApiError }> {
+export async function apiCall<T>(method: string, path: string, body?: unknown): Promise<Result<T>> {
   const res = await fetch(`/api/v1${path}`, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
@@ -18,6 +20,15 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<{ ok: tr
   if (res.status === 204) return { ok: true, data: undefined as T };
   const json = await res.json().catch(() => ({ code: "network_error", message: "Unexpected response" }));
   return res.ok ? { ok: true, data: json as T } : { ok: false, error: json as ApiError };
+}
+
+export const apiPost = <T,>(path: string, body?: unknown) => apiCall<T>("POST", path, body);
+export const apiGet = <T,>(path: string) => apiCall<T>("GET", path);
+
+/** Only same-site relative paths are allowed as post-login destinations. */
+export function safeNext(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/app";
 }
 
 export function describeError(e: ApiError): string {
