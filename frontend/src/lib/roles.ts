@@ -13,3 +13,7 @@ export const ROLE_LABEL: Record<string, string> = {
 
 export const ROLES = Object.keys(ROLE_LABEL);
 export const MANAGER_ROLES = new Set(["owner", "admin"]);
+
+// Catalogue permissions; mirror EDITORS and APPROVERS in backend/app/catalogue/router.py.
+export const CATALOGUE_EDITOR_ROLES = new Set(["owner", "admin", "catalogue_editor"]);
+export const CATALOGUE_APPROVER_ROLES = new Set(["owner", "admin", "catalogue_approver"]);

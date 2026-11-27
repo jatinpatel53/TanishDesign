@@ -35,6 +35,12 @@ Every new tenant-scoped endpoint must be added to this matrix in the same change
 
 `scripts/smoke.py` repeats the main journey over HTTP against a running stack (local compose now, Cloud Run
 staging later). It uses only the Python standard library and must never be pointed at production.
+It also loads the catalogue screens (list, add product, product detail, review queue) and checks that
+another tenant gets the not-found page for our product.
+
+Browser flows (create product, fill specification, upload datasheet, send for review, return with a note,
+approve as a second user, start a new version) were checked by hand in Chrome for step 2.3. Automated
+browser tests (Playwright) are planned before Gate B.
 
 ## Test data
 Use synthetic catalogue and customer data in development. Mark fixture product specs as test-only; never allow them to appear in production released designs.

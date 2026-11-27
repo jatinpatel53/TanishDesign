@@ -268,6 +268,23 @@ def main() -> int:
         st, _ = owner.call("GET", path)
         check(f"page {path}", st == 200, st)
 
+    # Catalogue screens render real data for the signed-in tenant.
+    st, html = owner.call("GET", "/app/catalogue?q=Smoke")
+    check("catalogue list shows product", st == 200 and "Smoke 550" in str(html), st)
+    st, html = owner.call("GET", "/app/catalogue/new")
+    check("add product page", st == 200 and "Create product" in str(html), st)
+    if isinstance(prod, dict) and "id" in prod:
+        st, html = owner.call("GET", f"/app/catalogue/{prod['id']}")
+        check(
+            "product page shows approved version",
+            st == 200 and "Approved specification" in str(html) and "550 W" in str(html),
+            st,
+        )
+        st, html = other.call("GET", f"/app/catalogue/{prod['id']}")
+        check("other tenant gets not found page", st == 404, st)
+    st, html = approver.call("GET", "/app/catalogue/review")
+    check("review queue page", st == 200 and "Nothing is waiting for review" in str(html), st)
+
     st, _ = owner.call("POST", "/api/v1/auth/logout")
     check("logout", st == 204, st)
     st, _ = owner.call("GET", "/api/v1/auth/me")

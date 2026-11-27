@@ -35,7 +35,7 @@ docker compose up --build
 Backend tests without Docker need a local PostgreSQL 16; see `CLAUDE.md` for commands.
 
 End-to-end smoke test against the running stack (sign-up, invitation, members, audit log, cross-tenant checks,
-pages, sign-out). It creates throwaway users with random emails and prints PASS/FAIL per check:
+file upload, catalogue approval workflow, pages including the catalogue screens, sign-out). It creates throwaway users with random emails and prints PASS/FAIL per check:
 ```bash
 docker compose run --rm --no-deps -v ./scripts:/scripts api python /scripts/smoke.py --web http://web:3000 --api http://api:8000
 ```

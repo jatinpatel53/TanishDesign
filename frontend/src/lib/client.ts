@@ -1,6 +1,8 @@
 "use client";
 
-export type ApiError = { code: string; message: string; details?: { loc: (string | number)[]; msg: string }[] };
+type FieldError = { loc: (string | number)[]; msg: string };
+/** details is a list of FieldError for validation_error; other codes use their own shape. */
+export type ApiError = { code: string; message: string; details?: unknown };
 
 function csrfToken(): string {
   const m = document.cookie.match(/(?:^|;\s*)tsdc_csrf=([^;]+)/);
@@ -32,10 +34,11 @@ export function safeNext(): string {
 }
 
 export function describeError(e: ApiError): string {
-  if (e.code === "validation_error" && e.details?.length) {
-    return e.details
-      .map((d) => `${String(d.loc[d.loc.length - 1]).replace("_", " ")}: ${d.msg}`)
+  if (e.code === "validation_error" && Array.isArray(e.details) && e.details.length) {
+    return (e.details as FieldError[])
+      .map((d) => `${String(d.loc[d.loc.length - 1]).replaceAll("_", " ")}: ${d.msg}`)
       .join(". ");
   }
   return e.message;
 }
+export const apiPatch = <T,>(path: string, body?: unknown) => apiCall<T>("PATCH", path, body);

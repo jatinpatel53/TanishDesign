@@ -33,7 +33,7 @@ export default async function Dashboard() {
             ))}
           </ul>
         )}
-        <p className="mt-6 text-sm text-slate-500">Projects, catalogue and design studio arrive in later phases.</p>
+        <p className="mt-6 text-sm text-slate-500">Projects and the design studio arrive in later phases.</p>
       </section>
     </main>
   );
