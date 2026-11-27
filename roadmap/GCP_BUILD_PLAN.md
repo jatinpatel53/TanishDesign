@@ -16,9 +16,14 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | ✅ | **Check-in: Gate A** | |
 
 ## Phase 2 — Catalogue / PIM (Gate B)
-`BlobStore` adapter (GCS + emulator, V4 signed upload/download, size limit via `x-goog-content-length-range`,
-checksum verification); manufacturers, categories, products, spec versions and approval workflow; suppliers and
-offers; CSV/XLSX import staging run as a Cloud Run Job for large files; catalogue UI. **Check-in: Gate B.**
+| Step | Scope | Status |
+|---|---|---|
+| 2.1 | `BlobStore` adapter (GCS + emulator), `stored_files` table, upload request → direct upload → verify (size, type, file signature, checksum recorded) → signed download; audit events; smoke test | **Done** |
+| 2.2 | Catalogue core API: manufacturers, seeded categories, products (tenant-private; global records read-only), typed specification versions with draft → in review → approved → retired, separation of duties, source reference, datasheet link, audit | Next |
+| 2.3 | Catalogue UI: list and filter, product detail, edit draft, version history, approval queue, datasheet upload | |
+| 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | |
+| 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish (Cloud Run Job for large files); CSV export with formula-injection protection; stale upload cleanup | |
+| ✅ | **Check-in: Gate B** | |
 
 ## Phase 3 — Customers, sites, projects
 CRUD, project wizard (grid-tied), immutable released revisions, autosave. **Check-in.**

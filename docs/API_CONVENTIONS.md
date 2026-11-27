@@ -59,3 +59,19 @@
 - If the session's active organization stops being valid (membership removed, organization suspended),
   `GET /api/v1/auth/me` moves the session to the user's first remaining organization, or to none. Tenant routes
   in the meantime return 403 `not_a_member`.
+
+## Files (Phase 2.1)
+- Files never pass through the API. Flow: `POST /api/v1/organization/files {purpose, filename, content_type,
+  size_bytes}` returns the file record (status `pending`) and an `upload` (method, URL, exact headers). The browser
+  sends the bytes there, then calls `POST /files/{id}/complete`. Only then is the file `ready` and usable.
+- Hosted: V4 signed `PUT` URLs (15 minutes) that bind `Content-Type` and the exact size through
+  `x-goog-content-length-range`, signed key-less through IAM signBlob. Locally: plain `fake-gcs-server` URLs.
+- `complete` re-checks the stored object: size, content type, and the file signature of the first 4 KB
+  (PDF, PNG, JPEG, WebP, XLSX zip, UTF-8 CSV). A mismatch deletes the object, marks the file `rejected` and
+  returns 422. Completing twice is harmless. Only the uploader can complete; any member can read a ready file.
+- Purposes and limits: `datasheet` (PDF, 25 MB), `product_image` (PNG/JPEG/WebP, 10 MB; no SVG),
+  `catalogue_import` (CSV/XLSX, 20 MB; owner, admin, catalogue editor). Viewers cannot upload.
+- Object keys are `org/<org id>/<purpose>/<file id>`: no user text, so a filename cannot choose a location.
+  The original name is cleaned (no paths or control characters) and only used for `Content-Disposition:
+  attachment` on download (5-minute signed URL). Files are never served inline.
+- Audit: `file.uploaded`, `file.rejected`. Virus scanning is not in place yet; it is tracked for Phase 8.

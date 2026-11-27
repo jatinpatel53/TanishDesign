@@ -2,7 +2,8 @@
 
     python scripts/smoke.py                       # host: web on :3000, api on :8000
     docker compose run --rm --no-deps -v ./scripts:/scripts api \
-        python /scripts/smoke.py --web http://web:3000 --api http://api:8000
+        python /scripts/smoke.py --web http://web:3000 --api http://api:8000 \
+        --storage http://gcs:4443
 
 Creates throwaway users with random emails. Exit code 0 means every check passed.
 Never point this at production."""
@@ -49,6 +50,28 @@ class Browser:
             return status, raw.decode(errors="replace")
 
 
+def swap(url: str, base: str | None) -> str:
+    """Point a browser-facing storage URL at another origin (scheme://host:port)."""
+    if not base:
+        return url
+    parts = url.split("/", 3)
+    return base.rstrip("/") + "/" + (parts[3] if len(parts) > 3 else "")
+
+
+def direct(method: str, url: str, data: bytes, headers: dict[str, str]) -> int:
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310
+    try:
+        with urllib.request.urlopen(req, timeout=15) as res:  # noqa: S310
+            return int(res.status)
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def fetch(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=15) as res:  # noqa: S310
+        return bytes(res.read())
+
+
 def check(name: str, ok: bool, detail: object = "") -> None:
     print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  -> {detail}"))
     if not ok:
@@ -59,6 +82,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--web", default="http://localhost:3000")
     ap.add_argument("--api", default="http://localhost:8000")
+    ap.add_argument(
+        "--storage",
+        default=None,
+        help="reach the storage emulator here instead of the browser URL (inside compose)",
+    )
     args = ap.parse_args()
     run = secrets.token_hex(3)
     owner_email, eng_email, other_email = (
@@ -140,6 +168,42 @@ def main() -> int:
         == {(owner_email, "owner"), (eng_email, "engineer")},
         members_after,
     )
+
+    pdf = b"%PDF-1.4\n% smoke test\n" + secrets.token_bytes(64)
+    st, created = owner.call(
+        "POST",
+        "/api/v1/organization/files",
+        {
+            "purpose": "datasheet",
+            "filename": "smoke.pdf",
+            "content_type": "application/pdf",
+            "size_bytes": len(pdf),
+        },
+    )
+    check("request upload", st == 201, created)
+    if st == 201:
+        up = created["upload"]
+        st_up = direct(up["method"], swap(up["url"], args.storage), pdf, up["headers"])
+        check("upload straight to storage", st_up in (200, 201), st_up)
+        fid = created["file"]["id"]
+        st, done = owner.call("POST", f"/api/v1/organization/files/{fid}/complete")
+        check("upload verified", st == 200 and done.get("status") == "ready", done)
+        st, info = owner.call("GET", f"/api/v1/organization/files/{fid}")
+        got = fetch(swap(info["download_url"], args.storage)) if st == 200 else b""
+        check("download matches upload", got == pdf, len(got))
+        st, _ = other.call("GET", f"/api/v1/organization/files/{fid}")
+        check("other tenant cannot see our file", st == 404, st)
+    st, bad = owner.call(
+        "POST",
+        "/api/v1/organization/files",
+        {
+            "purpose": "datasheet",
+            "filename": "x.html",
+            "content_type": "text/html",
+            "size_bytes": 10,
+        },
+    )
+    check("disallowed file type refused", st == 422, bad)
 
     for path in ("/app", "/app/members", "/app/audit", "/invite", "/login"):
         st, _ = owner.call("GET", path)

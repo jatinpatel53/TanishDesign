@@ -23,6 +23,8 @@ ACTIONS: frozenset[str] = frozenset(
         "invitation.created",
         "invitation.revoked",
         "invitation.accepted",
+        "file.uploaded",
+        "file.rejected",
     }
 )
 

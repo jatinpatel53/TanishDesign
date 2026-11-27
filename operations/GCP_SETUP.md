@@ -52,6 +52,14 @@ gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
 # The API signs URLs with its own identity: it needs Token Creator on itself.
 gcloud iam service-accounts add-iam-policy-binding tsdc-api@$PROJECT_ID.iam.gserviceaccount.com \
   --member=serviceAccount:tsdc-api@$PROJECT_ID.iam.gserviceaccount.com --role=roles/iam.serviceAccountTokenCreator
+# Browsers upload and download directly with signed URLs, so the bucket must allow the web origin.
+# Replace WEB_ORIGIN with the tsdc-web URL (and later the custom domain). Never use "*".
+cat > /tmp/cors.json <<JSON
+[{"origin": ["WEB_ORIGIN"], "method": ["PUT", "GET"],
+  "responseHeader": ["Content-Type", "x-goog-content-length-range"], "maxAgeSeconds": 3600}]
+JSON
+gcloud storage buckets update gs://$BUCKET --cors-file=/tmp/cors.json
+# Uploads that are requested but never completed are removed by a scheduled cleanup job (Phase 2.5).
 
 # --- Secret Manager ---------------------------------------------------------
 printf '%s' "$(openssl rand -base64 48)" | gcloud secrets create tsdc-app-secret-key --data-file=-

@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     gcp_project_id: str = "local-dev"
     gcs_bucket_files: str = "tsdc-local-files"
     gcs_emulator_host: str | None = None
+    # Emulator URL as the browser sees it (compose: API uses gcs:4443, browser localhost:4443).
+    gcs_emulator_public_url: str | None = None
+    upload_url_ttl_minutes: int = Field(default=15, ge=1, le=60)
+    download_url_ttl_minutes: int = Field(default=5, ge=1, le=60)
 
     tasks_backend: Literal["inline", "cloud_tasks"] = "inline"
     tasks_queue: str | None = None
