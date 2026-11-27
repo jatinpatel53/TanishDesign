@@ -48,7 +48,8 @@
   look like secrets (`password`, `token`, `secret`, `hash`, `cookie`) are refused in code.
 - Recorded actions: `user.registered`, `organization.created`, `auth.login`, `auth.logout`,
   `auth.organization_switched`, `member.role_changed`, `member.removed`, `member.joined`, `invitation.created`,
-  `invitation.revoked`, `invitation.accepted`. Failed sign-ins stay in `login_attempts`, not in the audit log.
+  `invitation.revoked`, `invitation.accepted`, plus the file, catalogue and sourcing actions listed in their sections.
+  The full list is `ACTIONS` in `backend/app/audit/service.py`. Failed sign-ins stay in `login_attempts`, not in the audit log.
 - `GET /api/v1/organization/audit-events?limit=50&cursor=…&action=…` (owner/admin) returns
   `{items, next_cursor}`, newest first, active organization only. The cursor is opaque; pass `next_cursor` back.
 - Web: **Activity log** page at `/app/audit`, shown in the header for owners and admins.
@@ -95,3 +96,23 @@
 - A version's datasheet must be a `ready` PDF from the same organization's stored files.
 - Audit: `catalogue.manufacturer_created`, `product.created`, `product.updated`, `spec_version.created|updated|
   submitted|returned|approved|retired`.
+
+## Sourcing: suppliers and prices (Phase 2.4)
+- Base path `/api/v1/sourcing`. Every member can read; owner, admin and procurement create and change.
+- Suppliers (`/suppliers`) are private to the organization; platform suppliers (`organization_id` NULL) are
+  read-only (403 `global_read_only`). Names are normalised; a duplicate returns 409 with `details.existing_supplier_id`.
+  Optional GSTIN (15 characters), email, phone, website, notes. Inactive suppliers take no new offers.
+- Offers (`/offers`) are **always private to one organization**, even for global products and platform suppliers.
+  An offer is a price for one supplier, product, region (`IN` or `IN-GJ`) and currency over `[valid_from, valid_to)`.
+  Prices and quantities are exact decimal **strings** in JSON (`"11250.5"`); never parse them into floats for maths.
+- Price fields never change (database trigger; offers cannot be deleted either). A new price is
+  `POST /offers/{id}/replace {unit_price, source, valid_from?}`: the old offer ends where the new one starts, and
+  `GET /offers/{id}/history` returns the whole chain, newest first. `PATCH /offers/{id}` changes only the other terms
+  (MOQ, lead time, availability, end date, supplier SKU, notes).
+- Two offers for the same supplier, product, region and currency cannot overlap in time (exclusion constraint;
+  409 `offer_overlap` with `details.existing_offer_id`).
+- `GET /offers?product_id&supplier_id&region_code&state=current|scheduled|expired|all&cursor` (default `current`).
+- Offers never change products or specifications. JNM inventory will be a separate module, never an offer.
+- Audit: `supplier.created`, `supplier.updated`, `offer.created`, `offer.updated`, `offer.replaced` (old and new price).
+- Web: **Suppliers** page (`/app/suppliers`, supplier detail with current prices) and a **Supplier prices** section on
+  each product page (add price, new price, end now, price history).

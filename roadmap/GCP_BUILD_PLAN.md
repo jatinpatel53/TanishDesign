@@ -21,8 +21,8 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | 2.1 | `BlobStore` adapter (GCS + emulator), `stored_files` table, upload request → direct upload → verify (size, type, file signature, checksum recorded) → signed download; audit events; smoke test | **Done** |
 | 2.2 | Catalogue core API: manufacturers, seeded categories, products (tenant-private; global records read-only), typed specification versions with draft → in review → approved → retired, separation of duties, source reference, datasheet link, audit | **Done** |
 | 2.3 | Catalogue UI: list and filter, product detail, edit draft, version history, approval queue, datasheet upload | **Done** |
-| 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | Next |
-| 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish (Cloud Run Job for large files); CSV export with formula-injection protection; stale upload cleanup | |
+| 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | **Done** |
+| 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish (Cloud Run Job for large files); CSV export with formula-injection protection; stale upload cleanup | Next |
 | ✅ | **Check-in: Gate B** | |
 
 ## Phase 3 — Customers, sites, projects

@@ -34,6 +34,11 @@ ACTIONS: frozenset[str] = frozenset(
         "spec_version.returned",
         "spec_version.approved",
         "spec_version.retired",
+        "supplier.created",
+        "supplier.updated",
+        "offer.created",
+        "offer.updated",
+        "offer.replaced",
     }
 )
 

@@ -41,7 +41,9 @@ gcloud sql instances create $SQL_INSTANCE --database-version=POSTGRES_16 \
   --backup-start-time=20:30 --enable-point-in-time-recovery
 gcloud sql databases create tsdc --instance=$SQL_INSTANCE
 gcloud sql users create tsdc_app --instance=$SQL_INSTANCE --password="$(openssl rand -base64 24)"
-# pgcrypto and citext are created by the first Alembic migration.
+# pgcrypto and citext are created by the first Alembic migration, btree_gist by migration 0005.
+# All three are on Cloud SQL's supported list; the migrate job's user needs cloudsqlsuperuser (default for
+# users created with gcloud), or create them once by hand: CREATE EXTENSION btree_gist;
 
 # --- Cloud Storage ----------------------------------------------------------
 gcloud storage buckets create gs://$BUCKET --location=$REGION \

@@ -27,7 +27,9 @@ class Browser:
     def __init__(self, base: str) -> None:
         self.base = base.rstrip("/")
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.jar)
+        )
 
     def csrf(self) -> str:
         return next((c.value for c in self.jar if c.name == "tsdc_csrf"), "")
@@ -110,9 +112,15 @@ def main() -> int:
     check("register owner", st == 201 and bool(owner.csrf()), me)
 
     st, inv = owner.call(
-        "POST", "/api/v1/organization/invitations", {"email": eng_email, "role": "engineer"}
+        "POST",
+        "/api/v1/organization/invitations",
+        {"email": eng_email, "role": "engineer"},
     )
-    check("create invitation", st == 201 and "/invite#" in str((inv or {}).get("accept_url")), inv)
+    check(
+        "create invitation",
+        st == 201 and "/invite#" in str((inv or {}).get("accept_url")),
+        inv,
+    )
     token = str(inv["accept_url"]).split("#", 1)[1] if st == 201 else ""
 
     eng = Browser(args.web)
@@ -128,7 +136,9 @@ def main() -> int:
     st, members = owner.call("GET", "/api/v1/organization/members")
     emails = {m["email"] for m in members} if st == 200 else set()
     check("members list", emails == {owner_email, eng_email}, members)
-    eng_mid = next((m["membership_id"] for m in members if m["email"] == eng_email), None)
+    eng_mid = next(
+        (m["membership_id"] for m in members if m["email"] == eng_email), None
+    )
 
     st, audit = owner.call("GET", "/api/v1/organization/audit-events")
     actions = {e["action"] for e in audit["items"]} if st == 200 else set()
@@ -157,7 +167,9 @@ def main() -> int:
         },
     )
     check("register second tenant", st == 201, st)
-    st, _ = other.call("PATCH", f"/api/v1/organization/members/{eng_mid}", {"role": "viewer"})
+    st, _ = other.call(
+        "PATCH", f"/api/v1/organization/members/{eng_mid}", {"role": "viewer"}
+    )
     check("other tenant cannot change our member", st == 404, st)
     st, _ = other.call("DELETE", f"/api/v1/organization/members/{eng_mid}")
     check("other tenant cannot remove our member", st == 404, st)
@@ -250,7 +262,9 @@ def main() -> int:
             "width_mm": 1134,
         }
         st, _ = owner.call(
-            "PATCH", vurl, {"specification": spec, "source_reference": "Smoke datasheet"}
+            "PATCH",
+            vurl,
+            {"specification": spec, "source_reference": "Smoke datasheet"},
         )
         check("fill specification", st == 200, st)
         st, _ = owner.call("POST", vurl + "/submit")
@@ -258,11 +272,67 @@ def main() -> int:
         st, body = owner.call("POST", vurl + "/approve", {})
         check("author cannot approve own version", st == 403, (st, body))
         st, done = approver.call("POST", vurl + "/approve", {"note": "smoke"})
-        check("approver approves", st == 200 and done["current_version"] is not None, done)
+        check(
+            "approver approves", st == 200 and done["current_version"] is not None, done
+        )
         st, body = owner.call("PATCH", vurl, {"specification": {}})
         check("approved version is frozen", st == 409, (st, body))
         st, _ = other.call("GET", f"/api/v1/catalogue/products/{prod['id']}")
         check("other tenant cannot see our product", st == 404, st)
+
+    # Sourcing: a private supplier price for the product, then a price change with history.
+    if isinstance(prod, dict) and "id" in prod:
+        st, sup = owner.call(
+            "POST",
+            "/api/v1/sourcing/suppliers",
+            {"name": f"Smoke Supplier {run}", "country_code": "IN"},
+        )
+        check("create supplier", st == 201, sup)
+        st, off = owner.call(
+            "POST",
+            "/api/v1/sourcing/offers",
+            {
+                "supplier_id": (sup or {}).get("id"),
+                "product_id": prod["id"],
+                "region_code": "IN-GJ",
+                "currency_code": "INR",
+                "unit_price": "11250.50",
+                "source": "Smoke quote",
+            },
+        )
+        check(
+            "add supplier price", st == 201 and off.get("unit_price") == "11250.5", off
+        )
+        if st == 201:
+            st, new = owner.call(
+                "POST",
+                f"/api/v1/sourcing/offers/{off['id']}/replace",
+                {"unit_price": "10990", "source": "Smoke revised quote"},
+            )
+            st2, hist = eng.call(
+                "GET", f"/api/v1/sourcing/offers/{(new or {}).get('id')}/history"
+            )
+            check(
+                "price change keeps history",
+                st == 201
+                and st2 == 200
+                and [h["unit_price"] for h in hist] == ["10990", "11250.5"],
+                (st, st2, hist),
+            )
+            st, _ = eng.call(
+                "PATCH", f"/api/v1/sourcing/offers/{new['id']}", {"notes": "x"}
+            )
+            check("engineer cannot change prices", st == 403, st)
+            st, _ = other.call("GET", f"/api/v1/sourcing/offers/{new['id']}")
+            check("other tenant cannot see our prices", st == 404, st)
+            st, html = owner.call("GET", f"/app/catalogue/{prod['id']}")
+            check(
+                "product page shows supplier price",
+                st == 200 and "10,990" in str(html),
+                st,
+            )
+        st, html = owner.call("GET", "/app/suppliers")
+        check("suppliers page", st == 200 and f"Smoke Supplier {run}" in str(html), st)
 
     for path in ("/app", "/app/members", "/app/audit", "/invite", "/login"):
         st, _ = owner.call("GET", path)
@@ -277,13 +347,19 @@ def main() -> int:
         st, html = owner.call("GET", f"/app/catalogue/{prod['id']}")
         check(
             "product page shows approved version",
-            st == 200 and "Approved specification" in str(html) and "550 W" in str(html),
+            st == 200
+            and "Approved specification" in str(html)
+            and "550 W" in str(html),
             st,
         )
         st, html = other.call("GET", f"/app/catalogue/{prod['id']}")
         check("other tenant gets not found page", st == 404, st)
     st, html = approver.call("GET", "/app/catalogue/review")
-    check("review queue page", st == 200 and "Nothing is waiting for review" in str(html), st)
+    check(
+        "review queue page",
+        st == 200 and "Nothing is waiting for review" in str(html),
+        st,
+    )
 
     st, _ = owner.call("POST", "/api/v1/auth/logout")
     check("logout", st == 204, st)

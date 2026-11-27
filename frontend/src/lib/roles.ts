@@ -17,3 +17,6 @@ export const MANAGER_ROLES = new Set(["owner", "admin"]);
 // Catalogue permissions; mirror EDITORS and APPROVERS in backend/app/catalogue/router.py.
 export const CATALOGUE_EDITOR_ROLES = new Set(["owner", "admin", "catalogue_editor"]);
 export const CATALOGUE_APPROVER_ROLES = new Set(["owner", "admin", "catalogue_approver"]);
+
+// Suppliers and prices; mirror WRITERS in backend/app/sourcing/router.py. Every member can read.
+export const SOURCING_WRITER_ROLES = new Set(["owner", "admin", "procurement"]);

@@ -10,10 +10,12 @@ import SpecTable from "@/components/catalogue/SpecTable";
 import StatusBadge from "@/components/catalogue/StatusBadge";
 import VersionEditor from "@/components/catalogue/VersionEditor";
 import VersionHistory from "@/components/catalogue/VersionHistory";
+import OffersPanel from "@/components/sourcing/OffersPanel";
 import { getMe, serverGet, type Member } from "@/lib/api";
 import type { Category, Manufacturer, ProductDetail } from "@/lib/catalogue";
 import { LIFECYCLE_LABEL, productTitle } from "@/lib/catalogue";
-import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES } from "@/lib/roles";
+import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, SOURCING_WRITER_ROLES } from "@/lib/roles";
+import type { OfferPage, Supplier } from "@/lib/sourcing";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +31,16 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
   const product = await serverGet<ProductDetail>(`/catalogue/products/${id}`).catch(() => null);
   if (!product) notFound();
-  const [categories, members, manufacturers] = await Promise.all([
+  const canSource = SOURCING_WRITER_ROLES.has(mine.role);
+  const [categories, members, manufacturers, currentOffers, scheduled, suppliers] = await Promise.all([
     serverGet<Category[]>("/catalogue/categories"),
     serverGet<Member[]>("/organization/members"),
     serverGet<Manufacturer[]>("/catalogue/manufacturers"),
+    serverGet<OfferPage>(`/sourcing/offers?product_id=${id}&state=current&limit=200`),
+    serverGet<OfferPage>(`/sourcing/offers?product_id=${id}&state=scheduled&limit=200`),
+    canSource ? serverGet<Supplier[]>("/sourcing/suppliers") : Promise.resolve([] as Supplier[]),
   ]);
+  const offers = [...(currentOffers?.items ?? []), ...(scheduled?.items ?? [])];
 
   const fields = categories?.find((c) => c.code === product.category_code)?.fields ?? [];
   const names: Record<string, string> = Object.fromEntries((members ?? []).map((m) => [m.user_id, m.full_name]));
@@ -119,6 +126,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           )}
         </section>
       )}
+
+      <OffersPanel productId={product.id} offers={offers} suppliers={suppliers ?? []} canEdit={canSource} />
 
       <VersionHistory versions={product.versions} names={names} />
     </main>

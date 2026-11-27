@@ -8,7 +8,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -35,6 +35,8 @@ from app.catalogue.schemas import (
     VersionSummary,
 )
 from app.catalogue.specs import fields_for, missing_required, validate_spec
+from app.catalogue.visibility import like_pattern as _like
+from app.catalogue.visibility import product_visible as _visible
 from app.db.models import Manufacturer, Product, ProductCategory, SpecVersion, StoredFile
 from app.tenancy.context import TenantContext, TenantDep, require_role
 
@@ -44,25 +46,10 @@ EDITORS = ("owner", "admin", "catalogue_editor")
 APPROVERS = ("owner", "admin", "catalogue_approver")
 EditorDep = Annotated[TenantContext, Depends(require_role(*EDITORS))]
 ApproverDep = Annotated[TenantContext, Depends(require_role(*APPROVERS))]
-VISIBLE_GLOBAL = ("active", "discontinued")
 OPEN = ("draft", "in_review")
 
 
 # ---------------------------------------------------------------- helpers
-def _like(q: str) -> str:
-    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-
-
-def _visible(org_id: uuid.UUID) -> ColumnElement[bool]:
-    return or_(
-        Product.owner_organization_id == org_id,
-        and_(
-            Product.owner_organization_id.is_(None),
-            Product.lifecycle_status.in_(VISIBLE_GLOBAL),
-        ),
-    )
-
-
 def _manufacturer_out(m: Manufacturer) -> ManufacturerOut:
     return ManufacturerOut(
         id=m.id,

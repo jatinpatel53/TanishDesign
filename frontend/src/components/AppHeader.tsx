@@ -17,6 +17,7 @@ export default function AppHeader({ me }: { me: Me }) {
           {active && CATALOGUE_APPROVER_ROLES.has(active.role) && (
             <Link href="/app/catalogue/review" className="text-brand hover:underline">Review queue</Link>
           )}
+          {active && <Link href="/app/suppliers" className="text-brand hover:underline">Suppliers</Link>}
           <Link href="/app/members" className="text-brand hover:underline">Members</Link>
           {active && MANAGER_ROLES.has(active.role) && (
             <Link href="/app/audit" className="text-brand hover:underline">Activity log</Link>
