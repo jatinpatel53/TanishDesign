@@ -23,7 +23,8 @@ def upgrade() -> None:
     # Run the script through the raw psycopg cursor with no parameters, so the '%'
     # characters inside PL/pgSQL RAISE messages are not treated as placeholders.
     dbapi_conn = op.get_bind().connection.dbapi_connection
-    assert dbapi_conn is not None
+    if dbapi_conn is None:
+        raise RuntimeError("no DBAPI connection")
     with dbapi_conn.cursor() as cur:
         cur.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
 

@@ -1,14 +1,21 @@
 import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 # Safe defaults so the app imports without a real environment.
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("APP_SECRET_KEY", "test-secret-key-not-for-real-use-000000")
-os.environ.setdefault(
-    "DATABASE_URL",
-    os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://tsdc:tsdc@localhost:5432/tsdc_test"),
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+psycopg://tsdc:tsdc@localhost:5432/tsdc_test"
 )
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+BACKEND = Path(__file__).resolve().parents[1]
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -18,3 +25,44 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if "db" in item.keywords:
             item.add_marker(skip)
+
+
+def recreate_database(url_str: str) -> str:
+    """Drop and recreate the database named in url_str. Test databases only."""
+    url = make_url(url_str)
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+        c.execute(text(f'CREATE DATABASE "{url.database}"'))
+    admin.dispose()
+    return url.render_as_string(hide_password=False)
+
+
+def alembic_upgrade(url: str) -> None:
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=BACKEND,
+        env={**os.environ, "DATABASE_URL": url},
+        check=True,
+    )
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    url = recreate_database(TEST_DATABASE_URL)
+    alembic_upgrade(url)
+    return url
+
+
+@pytest.fixture
+def clean_db(migrated_db: str) -> Iterator[str]:
+    eng = create_engine(migrated_db)
+    with eng.begin() as c:
+        c.execute(
+            text(
+                "TRUNCATE login_attempts, sessions, memberships, invitations, "
+                "organization_branding, users, organizations CASCADE"
+            )
+        )
+    eng.dispose()
+    yield migrated_db

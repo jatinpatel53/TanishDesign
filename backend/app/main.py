@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
+from app.auth.router import router as auth_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
 
@@ -31,7 +32,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-Request-ID", "Idempotency-Key"],
+        allow_headers=["Content-Type", "X-Request-ID", "Idempotency-Key", "X-CSRF-Token"],
     )
 
     @app.middleware("http")
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(auth_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

@@ -11,6 +11,8 @@ dependencies = [
   "sqlalchemy>=2.0.36",
   "psycopg[binary]>=3.2",
   "alembic>=1.14",
+  "argon2-cffi>=25.1",
+  "email-validator>=2.2",
 ]
 
 [project.optional-dependencies]
@@ -34,7 +36,11 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "N"]
-ignore = ["S101"]  # assert is fine in tests
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert and fixed test passwords.
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 python_version = "3.13"

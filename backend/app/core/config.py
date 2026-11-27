@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     public_app_url: str = "http://localhost:3000"
     log_level: str = "INFO"
 
+    session_ttl_hours: int = Field(default=168, ge=1, le=720)  # absolute lifetime
+    session_idle_hours: int = Field(default=24, ge=1, le=720)  # sign out after inactivity
+    login_max_failures_per_email: int = 5
+    login_max_failures_per_ip: int = 50
+    login_window_minutes: int = 15
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.is_hosted
+
     @property
     def is_hosted(self) -> bool:
         return self.app_env in HOSTED_ENVS

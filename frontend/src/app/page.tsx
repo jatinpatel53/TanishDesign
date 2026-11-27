@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { getReadiness } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +12,16 @@ export default async function Home() {
     <main className="mx-auto max-w-2xl px-6 py-16">
       <h1 className="text-3xl font-semibold text-brand">Tanish Solar Design Cloud</h1>
       <p className="mt-2 text-slate-600">
-        Phase 1 foundation. Sign-in, organizations and roles come next.
+        Solar design, engineering checks, BOM and proposals.
       </p>
+      <div className="mt-6 flex gap-3">
+        <Link href="/login" className="rounded-md bg-brand px-4 py-2 font-medium text-white hover:opacity-90">
+          Sign in
+        </Link>
+        <Link href="/register" className="rounded-md border border-slate-300 px-4 py-2 hover:bg-slate-50">
+          Create account
+        </Link>
+      </div>
 
       <section className="mt-10 rounded-lg border border-slate-200 p-5" aria-live="polite">
         <h2 className="text-sm font-medium uppercase tracking-wide text-slate-500">System status</h2>
