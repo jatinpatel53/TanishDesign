@@ -3,7 +3,7 @@ import { area, autoFill, isSimple, moduleFootprint, moduleIssue, modulesOverlap,
 
 export type ObstacleKind = "vent" | "water_tank" | "skylight" | "staircase" | "parapet" | "shade" | "other";
 
-export type ModuleSpec = { product_id: string | null; name: string | null; length_m: number; width_m: number; power_w: number | null };
+export type ModuleSpec = { product_id: string | null; spec_version_id?: string | null; name: string | null; length_m: number; width_m: number; power_w: number | null };
 export type Layout = { orientation: "portrait" | "landscape"; angle_deg: number; gap_x_m: number; gap_y_m: number };
 export type ObstacleDoc = { id: string; name: string | null; kind: ObstacleKind; outline: Point[]; clearance_m: number };
 export type RoofDoc = {

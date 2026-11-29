@@ -210,7 +210,11 @@ organization only and never include another tenant's data.
   design, analysis}`. A revision saved before Phase 4 returns an empty design.
 - `PUT` the same path with `{lock_version, design}` (writers only, drafts only). It shares `lock_version` with
   the assumptions autosave: a stale version gets 409 `revision_conflict`, a non-draft 409 `revision_locked`.
-  A `module.product_id` the tenant cannot see gets 422 `unknown_product`.
+  A catalogue module is sent as `module.product_id` plus `module.spec_version_id`. The server reads length,
+  width, power and name from that datasheet version on every save, ignoring the numbers sent; the version
+  must be approved (or retired, so older drafts keep working). Errors: 422 `module_version_required` (only one
+  of the two ids), `unknown_product` (not visible to the tenant), `not_a_module`, `module_not_approved`,
+  `module_size_missing`. A module without ids is a generic size typed by the designer.
 - The design document and its rules are described in ADR-0002. Structural problems (fewer than three
   vertices, unknown fields, duplicate ids, numbers out of range) are 422; rule breaks are saved and listed in
   `analysis.issues` (`outside_roof`, `in_setback`, `on_obstacle`, `near_obstacle`, `modules_overlap`,

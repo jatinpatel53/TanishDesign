@@ -39,7 +39,7 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 |---|---|---|
 | 4.1 | Geometry library (Python authority plus TypeScript twin, one shared test file), design document in each revision (ADR-0002), save/load API with locking, rule checks returned as issues, layout issues block review, capacity from the layout | **Done** |
 | 4.2 | Design studio screen (SVG editor: draw roofs and obstacles, auto-fill, select and delete, zoom, pan, snapping, dimensions, undo/redo, autosave); live checks with the same rules as the server; read-only for locked revisions | **Done** |
-| 4.3 | Module from the catalogue, live count and kWp, layout drawing export | Next |
+| 4.3 | Module from the catalogue (size and power read by the server from the approved datasheet), live count and kWp, layout drawing export (SVG and PNG with title block) | **Done** |
 | ✅ | **Check-in: Gate C** (owner reviews at the end) | |
 
 ## Phase 5 — Engineering engine (Gate D)

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import DesignCanvas, { fitView, type Selection, type Tool, type View } from "@/components/design/DesignCanvas";
+import ModulePicker from "@/components/design/ModulePicker";
 import { RevisionBadge } from "@/components/projects/ProjectStatusBadge";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import { apiCall, apiGet, describeError } from "@/lib/client";
@@ -23,8 +24,9 @@ import {
   type RoofDoc,
   rectOutline,
 } from "@/lib/design";
+import { download, layoutSvg, svgToPng } from "@/lib/design-export";
 import { area, isSimple, type Point, pointInPolygon, rotate } from "@/lib/geometry";
-import { revisionLabel, type RevisionStatus } from "@/lib/projects";
+import { REVISION_LABEL, revisionLabel, type RevisionStatus } from "@/lib/projects";
 
 type Props = {
   projectId: string;
@@ -127,6 +129,8 @@ export default function DesignStudio({ projectId, projectName, projectCode, revi
   const [obW, setObW] = useState("1.5");
   const [obD, setObD] = useState("1.5");
   const [showIssues, setShowIssues] = useState(true);
+  const [picking, setPicking] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const canvasBox = useRef<HTMLDivElement>(null);
 
   const { analysis, badModules } = useMemo(() => analyse(design), [design]);
@@ -405,7 +409,27 @@ export default function DesignStudio({ projectId, projectName, projectCode, revi
     return [...m.values()];
   }, [analysis.issues, design.roofs]);
 
-  const presetIndex = design.module ? MODULE_PRESETS.findIndex((p) => p.length_m === design.module!.length_m && p.width_m === design.module!.width_m && p.power_w === design.module!.power_w) : -1;
+  async function exportDrawing(kind: "svg" | "png") {
+    setExporting(true);
+    try {
+      const svg = layoutSvg(design, analysis, {
+        projectCode,
+        projectName,
+        revision: revisionLabel(n),
+        revisionStatus: REVISION_LABEL[revisionStatus],
+        issuedOn: new Date(),
+      });
+      const base = `${projectCode}-${revisionLabel(n)}-roof-layout`;
+      if (kind === "svg") download(new Blob([svg], { type: "image/svg+xml" }), `${base}.svg`);
+      else download(await svgToPng(svg), `${base}.png`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not export the drawing.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const presetIndex = design.module?.product_id ? -2 : design.module ? MODULE_PRESETS.findIndex((p) => p.length_m === design.module!.length_m && p.width_m === design.module!.width_m && p.power_w === design.module!.power_w) : -1;
   const saveText: Record<SaveState, [string, string]> = {
     saved: ["text-emerald-700", savedAt ? `Saved ${savedAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "All changes saved"],
     dirty: ["text-slate-500", "Unsaved changes…"],
@@ -438,7 +462,16 @@ export default function DesignStudio({ projectId, projectName, projectCode, revi
               )}
             </span>
           )}
-          <Link href={`/app/projects/${projectId}`} className="btn btn-secondary btn-sm">Done</Link>
+          <div className="flex items-center gap-1">
+            <button type="button" disabled={exporting || !design.roofs.length} onClick={() => exportDrawing("png")} className="btn btn-secondary btn-sm" title="Download the layout drawing as an image">
+              <Icon name="download" className="h-4 w-4" />
+              PNG
+            </button>
+            <button type="button" disabled={exporting || !design.roofs.length} onClick={() => exportDrawing("svg")} className="btn btn-secondary btn-sm" title="Download the layout drawing as a scalable vector file">
+              SVG
+            </button>
+          </div>
+          <Link href={`/app/projects/${projectId}`} className="btn btn-primary btn-sm">Done</Link>
         </div>
       </div>
       {saveError && <p role="alert" className="alert-error">{saveError}</p>}
@@ -536,27 +569,58 @@ export default function DesignStudio({ projectId, projectName, projectCode, revi
         <aside className="flex flex-col gap-3 lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
           <section className="card card-body space-y-3">
             <h2 className="section-title flex items-center gap-2"><Icon name="sun" className="h-4 w-4 text-amber-600" />Module</h2>
-            <label className="field-label">
-              Type
-              <select
-                value={design.module ? String(presetIndex) : ""}
-                disabled={!editable}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === "") setModule(null);
-                  else if (v === "-1") setModule(design.module ?? { ...MODULE_PRESETS[0], name: "Custom module" });
-                  else setModule(MODULE_PRESETS[Number(v)]);
+            {design.module?.product_id ? (
+              <div className="rounded-lg bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200">
+                <p className="text-sm font-medium text-emerald-900">{design.module.name}</p>
+                <p className="text-xs tabular-nums text-emerald-800">
+                  {Math.round(design.module.length_m * 1000)} × {Math.round(design.module.width_m * 1000)} mm{design.module.power_w ? ` · ${design.module.power_w} W` : ""} · from the approved datasheet
+                </p>
+              </div>
+            ) : (
+              <label className="field-label">
+                Type
+                <select
+                  value={design.module ? String(presetIndex) : ""}
+                  disabled={!editable}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "") setModule(null);
+                    else if (v === "-1") setModule(design.module ?? { ...MODULE_PRESETS[0], name: "Custom module" });
+                    else setModule(MODULE_PRESETS[Number(v)]);
+                  }}
+                  className="input"
+                >
+                  <option value="">Choose a module…</option>
+                  {MODULE_PRESETS.map((p, i) => (
+                    <option key={p.name} value={i}>{p.name}</option>
+                  ))}
+                  <option value="-1">Custom size</option>
+                </select>
+              </label>
+            )}
+            {editable && !picking && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setPicking(true)} className="btn btn-secondary btn-sm">
+                  <Icon name="box" className="h-4 w-4" />
+                  {design.module?.product_id ? "Change module" : "Pick from catalogue"}
+                </button>
+                {design.module?.product_id && (
+                  <button type="button" onClick={() => setModule({ ...MODULE_PRESETS[0], name: "Custom module", length_m: design.module!.length_m, width_m: design.module!.width_m, power_w: design.module!.power_w })} className="btn btn-ghost btn-sm">
+                    Use a generic size
+                  </button>
+                )}
+              </div>
+            )}
+            {picking && (
+              <ModulePicker
+                onClose={() => setPicking(false)}
+                onPick={(m) => {
+                  setModule(m);
+                  setPicking(false);
                 }}
-                className="input"
-              >
-                <option value="">Choose a module…</option>
-                {MODULE_PRESETS.map((p, i) => (
-                  <option key={p.name} value={i}>{p.name}</option>
-                ))}
-                <option value="-1">Custom size</option>
-              </select>
-            </label>
-            {design.module && (
+              />
+            )}
+            {design.module && !design.module.product_id && (
               <div className="grid grid-cols-3 gap-2">
                 <NumField label="Length" unit="m" value={design.module.length_m} min={0.3} max={5} disabled={!editable} onCommit={(v) => v !== null && setModule({ ...design.module!, length_m: v, name: "Custom module" })} />
                 <NumField label="Width" unit="m" value={design.module.width_m} min={0.3} max={5} disabled={!editable} onCommit={(v) => v !== null && setModule({ ...design.module!, width_m: v, name: "Custom module" })} />

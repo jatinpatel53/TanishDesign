@@ -6,8 +6,10 @@ from collections.abc import Callable
 import pytest
 
 from tests.clients import Client, invite, join, signup
+from tests.test_catalogue import MODULE_SPEC
 
 P = "/api/v1/projects"
+C = "/api/v1/catalogue"
 MODULE = {"name": "Mono 550", "length_m": 2.278, "width_m": 1.134, "power_w": 550}
 
 
@@ -93,8 +95,10 @@ def test_validation_roles_and_isolation(new_client: Callable[[], Client]) -> Non
     assert put(a, {"roofs": [_roof(outline=[[0, 0], [1, 1]])]}).status_code == 422
     assert put(a, {"roofs": [_roof(), _roof()]}).status_code == 422
     assert put(a, {"roofs": [_roof(setback_m=-1)]}).status_code == 422
-    unknown = {"module": {**MODULE, "product_id": "00000000-0000-0000-0000-000000000000"}}
-    r = put(a, unknown)
+    zero = "00000000-0000-0000-0000-000000000000"
+    r = put(a, {"module": {**MODULE, "product_id": zero}})
+    assert r.status_code == 422 and r.json()["code"] == "module_version_required"
+    r = put(a, {"module": {**MODULE, "product_id": zero, "spec_version_id": zero}})
     assert r.status_code == 422 and r.json()["code"] == "unknown_product"
     assert b.get(url).status_code == 404
     assert put(b, {"roofs": []}).status_code == 404
@@ -103,3 +107,53 @@ def test_validation_roles_and_isolation(new_client: Callable[[], Client]) -> Non
     assert put(viewer, {"roofs": []}).status_code == 403
     sales = join(new_client, invite(a, "s@example.com", "sales"), "Sales")
     assert put(sales, {"roofs": [_roof()]}).status_code == 200
+
+
+@pytest.mark.db
+def test_catalogue_module_uses_approved_datasheet(new_client: Callable[[], Client]) -> None:
+    owner = signup(new_client, "a@example.com", "Org A")
+    approver = join(new_client, invite(owner, "ap@example.com", "catalogue_approver"), "Ap")
+    b = signup(new_client, "b@example.com", "Org B")
+    mid = owner.post(f"{C}/manufacturers", {"name": "Jinko Solar"}).json()["id"]
+    prod = owner.post(
+        f"{C}/products",
+        {"category_code": "pv_module", "manufacturer_id": mid, "model": "Tiger Pro 550"},
+    ).json()
+    v = prod["versions"][0]
+    vurl = f"{C}/products/{prod['id']}/versions/{v['id']}"
+    owner.patch(vurl, {"specification": MODULE_SPEC, "source_reference": "Datasheet"})
+    p = _project(owner)
+    url = f"{P}/{p['id']}/revisions/1/design"
+    # The client's numbers are ignored: size and power come from the datasheet.
+    chosen = {**MODULE, "length_m": 1, "width_m": 1, "power_w": 1}
+    chosen |= {"product_id": prod["id"], "spec_version_id": v["id"]}
+    design = {"module": chosen, "roofs": [_roof(modules=[[1, 1], [2.154, 1]])]}
+    put = lambda cl, v=1: cl.c.put(  # noqa: E731
+        url, json={"lock_version": v, "design": design}, headers=cl._h()
+    )
+    r = put(owner)
+    assert r.status_code == 422 and r.json()["code"] == "module_not_approved"  # still a draft
+    assert owner.post(vurl + "/submit").status_code == 200
+    assert approver.post(vurl + "/approve", {}).status_code == 200
+    r = put(owner)
+    assert r.status_code == 200, r.text
+    m = r.json()["design"]["module"]
+    assert (m["length_m"], m["width_m"], m["power_w"]) == (2.278, 1.134, 550.0)
+    assert m["name"] == "Jinko Solar Tiger Pro 550 (v1)"
+    assert r.json()["analysis"]["capacity_kwp"] == 1.1
+    # Another organization cannot use our private product.
+    pb = _project(b)
+    r = b.c.put(
+        f"{P}/{pb['id']}/revisions/1/design",
+        json={"lock_version": 1, "design": design},
+        headers=b._h(),
+    )
+    assert r.status_code == 422 and r.json()["code"] == "unknown_product"
+    # A product that is not a module is refused.
+    inv = owner.post(
+        f"{C}/products",
+        {"category_code": "string_inverter", "manufacturer_id": mid, "model": "Inv 10"},
+    ).json()
+    bad = {**chosen, "product_id": inv["id"], "spec_version_id": inv["versions"][0]["id"]}
+    r = owner.c.put(url, json={"lock_version": 2, "design": {"module": bad}}, headers=owner._h())
+    assert r.status_code == 422 and r.json()["code"] == "not_a_module"

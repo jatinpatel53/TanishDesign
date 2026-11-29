@@ -9,7 +9,7 @@ loses work; they are returned as issues and block sending the revision for revie
 """
 
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter
 from pydantic import ValidationError
@@ -20,9 +20,16 @@ from app.api.errors import AppError
 from app.auth.deps import DbDep
 from app.catalogue.visibility import product_visible
 from app.crm.projects import WriterDep, _get_project, _get_revision, _sync_capacity
-from app.db.models import Product, Project, ProjectRevision
+from app.db.models import (
+    Manufacturer,
+    Product,
+    ProductCategory,
+    Project,
+    ProjectRevision,
+    SpecVersion,
+)
 from app.design.analysis import analyse
-from app.design.schemas import DesignIn, DesignOut, DesignPut
+from app.design.schemas import DesignIn, DesignOut, DesignPut, ModuleSpec
 from app.tenancy.context import TenantContext, TenantDep
 
 router = APIRouter(prefix="/api/v1/projects", tags=["design"])
@@ -50,16 +57,63 @@ def _out(p: Project, r: ProjectRevision, d: DesignIn) -> DesignOut:
     )
 
 
-def _check_product(db: Session, tenant: TenantContext, d: DesignIn) -> None:
-    if d.module is None or d.module.product_id is None:
-        return
-    found = db.scalar(
-        select(Product.id).where(
-            Product.id == d.module.product_id, product_visible(tenant.organization_id)
+def _mm_to_m(v: object) -> float | None:
+    try:
+        n = Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return None
+    return float(n / 1000) if n > 0 else None
+
+
+def _catalogue_module(db: Session, tenant: TenantContext, d: DesignIn) -> DesignIn:
+    """Replace a catalogue module's size and power with its approved datasheet values."""
+    m = d.module
+    if m is None or (m.product_id is None and m.spec_version_id is None):
+        return d
+    if m.product_id is None or m.spec_version_id is None:
+        raise AppError(
+            422, "module_version_required", "A catalogue module needs its product and spec version"
         )
-    )
-    if found is None:
+    row = db.execute(
+        select(Product, ProductCategory.code, Manufacturer.name, SpecVersion)
+        .join(ProductCategory, ProductCategory.id == Product.category_id)
+        .outerjoin(Manufacturer, Manufacturer.id == Product.manufacturer_id)
+        .join(SpecVersion, SpecVersion.product_id == Product.id)
+        .where(
+            Product.id == m.product_id,
+            SpecVersion.id == m.spec_version_id,
+            product_visible(tenant.organization_id),
+        )
+    ).first()
+    if row is None:
         raise AppError(422, "unknown_product", "The chosen module is not in your catalogue")
+    product, category, maker, version = row
+    if category != "pv_module":
+        raise AppError(422, "not_a_module", "The chosen product is not a PV module")
+    # Retired versions stay usable so older drafts keep working; drafts never are.
+    if version.status not in ("approved", "retired"):
+        raise AppError(
+            422, "module_not_approved", "Only approved datasheet versions can be used in a design"
+        )
+    spec = version.specification or {}
+    a, b = _mm_to_m(spec.get("length_mm")), _mm_to_m(spec.get("width_mm"))
+    power = spec.get("pmax_w")
+    if a is None or b is None:
+        raise AppError(422, "module_size_missing", "The module's datasheet has no length or width")
+    try:
+        power_w = float(Decimal(str(power))) if power is not None else None
+    except (InvalidOperation, ValueError):
+        power_w = None
+    name = " ".join(x for x in (maker, product.model) if x)
+    module = ModuleSpec(
+        product_id=product.id,
+        spec_version_id=version.id,
+        name=f"{name} (v{version.version_number})"[:200],
+        length_m=max(a, b),
+        width_m=min(a, b),
+        power_w=power_w,
+    )
+    return d.model_copy(update={"module": module})
 
 
 @router.get("/{project_id}/revisions/{number}/design")
@@ -86,10 +140,10 @@ def save_design(
             "Someone else saved this revision. Reload to see their changes.",
             details={"current_lock_version": r.lock_version},
         )
-    _check_product(db, tenant, body.design)
-    r.design_data = body.design.model_dump(mode="json")
+    design = _catalogue_module(db, tenant, body.design)
+    r.design_data = design.model_dump(mode="json")
     r.lock_version += 1
-    analysis = analyse(body.design)
+    analysis = analyse(design)
     # Once modules are placed, the layout is the source of the system size.
     if analysis.module_count and analysis.capacity_kwp is not None:
         assumptions = dict(r.assumptions)
@@ -98,4 +152,4 @@ def save_design(
         _sync_capacity(p, assumptions)
     db.commit()
     db.refresh(r)
-    return _out(p, r, body.design)
+    return _out(p, r, design)

@@ -34,7 +34,11 @@ ObstacleKind = Literal["vent", "water_tank", "skylight", "staircase", "parapet",
 
 
 class ModuleSpec(StrictIn):
+    """A catalogue module (product_id and spec_version_id set) takes its size and power from that
+    approved datasheet version on every save; a generic module carries the values typed in."""
+
     product_id: uuid.UUID | None = None
+    spec_version_id: uuid.UUID | None = None
     name: str | None = Field(default=None, max_length=200)
     # Long side and short side of the module, in metres.
     length_m: Annotated[float, Field(gt=0.2, le=5, allow_inf_nan=False), AfterValidator(_mm)]
