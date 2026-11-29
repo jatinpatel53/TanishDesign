@@ -39,6 +39,8 @@ class BlobStore(Protocol):
 
     def read_head(self, key: str, length: int) -> bytes: ...
 
+    def read_all(self, key: str) -> bytes: ...
+
     def delete(self, key: str) -> None: ...
 
 
@@ -107,6 +109,10 @@ class GcsBlobStore:
 
     def read_head(self, key: str, length: int) -> bytes:
         return bytes(self._bucket.blob(key).download_as_bytes(start=0, end=max(length - 1, 0)))
+
+    def read_all(self, key: str) -> bytes:
+        """Whole object. Callers only use this for files whose size the API already verified."""
+        return bytes(self._bucket.blob(key).download_as_bytes())
 
     def delete(self, key: str) -> None:
         from google.api_core.exceptions import NotFound

@@ -33,5 +33,8 @@ class MemoryBlobStore:
     def read_head(self, key: str, length: int) -> bytes:
         return self.objects[key][0][:length]
 
+    def read_all(self, key: str) -> bytes:
+        return self.objects[key][0]
+
     def delete(self, key: str) -> None:
         self.objects.pop(key, None)

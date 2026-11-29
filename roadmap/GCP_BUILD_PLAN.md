@@ -22,8 +22,8 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | 2.2 | Catalogue core API: manufacturers, seeded categories, products (tenant-private; global records read-only), typed specification versions with draft → in review → approved → retired, separation of duties, source reference, datasheet link, audit | **Done** |
 | 2.3 | Catalogue UI: list and filter, product detail, edit draft, version history, approval queue, datasheet upload | **Done** |
 | 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | **Done** |
-| 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish (Cloud Run Job for large files); CSV export with formula-injection protection; stale upload cleanup | Next |
-| ✅ | **Check-in: Gate B** | |
+| 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish; CSV export with formula-injection protection; stale upload cleanup (`tsdc-cleanup` Cloud Run Job). Imports run inside the request (20 MB / 5,000 rows); moving very large files to a Cloud Run Job waits for the Cloud Tasks dispatcher (Phase 5) | **Done** |
+| ✅ | **Check-in: Gate B** | Next |
 
 ## Phase 3 — Customers, sites, projects
 CRUD, project wizard (grid-tied), immutable released revisions, autosave. **Check-in.**

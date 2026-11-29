@@ -14,6 +14,8 @@ dependencies = [
   "argon2-cffi>=25.1",
   "email-validator>=2.2",
   "google-cloud-storage>=3.0",
+  "openpyxl>=3.1",
+  "defusedxml>=0.7",
 ]
 
 [project.optional-dependencies]
@@ -50,7 +52,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["google.cloud.*"]
+module = ["google.cloud.*", "openpyxl", "openpyxl.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

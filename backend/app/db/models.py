@@ -252,3 +252,42 @@ class SupplierOffer(Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+class ImportJob(Base):
+    """One import of one uploaded file. Rows are staged; nothing is created until publish."""
+
+    __tablename__ = "catalogue_import_jobs"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    file_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stored_files.id"), unique=True)
+    kind: Mapped[str] = mapped_column(Text, server_default="products")
+    status: Mapped[str] = mapped_column(Text)
+    file_sha256: Mapped[str | None] = mapped_column(Text)
+    importer_version: Mapped[str] = mapped_column(Text)
+    columns: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    total_rows: Mapped[int] = mapped_column(Integer, server_default="0")
+    valid_rows: Mapped[int] = mapped_column(Integer, server_default="0")
+    error_rows: Mapped[int] = mapped_column(Integer, server_default="0")
+    duplicate_rows: Mapped[int] = mapped_column(Integer, server_default="0")
+    created_rows: Mapped[int] = mapped_column(Integer, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ImportRow(Base):
+    __tablename__ = "catalogue_import_rows"
+    id: Mapped[uuid.UUID] = _pk()
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("catalogue_import_jobs.id"))
+    row_number: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text)
+    raw: Mapped[dict[str, str]] = mapped_column(JSONB)
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    errors: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    duplicate_of_product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("products.id"))
+    duplicate_of_row: Mapped[int | None] = mapped_column(Integer)
+    product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("products.id"))

@@ -334,7 +334,70 @@ def main() -> int:
         st, html = owner.call("GET", "/app/suppliers")
         check("suppliers page", st == 200 and f"Smoke Supplier {run}" in str(html), st)
 
-    for path in ("/app", "/app/members", "/app/audit", "/invite", "/login"):
+    # Import: a spreadsheet is checked row by row, then published as drafts in one go.
+    csv_text = (
+        "category,manufacturer,model,mpn,pmax_w\n"
+        f"pv_module,Smoke Maker {run},Smoke 550 again,SMK-{run},550\n"
+        f"pv_module,Smoke Maker {run},=1+2 Smoke {run},SMKI-{run},540\n"
+        "pv_module,,No maker,X1,abc\n"
+    ).encode()
+    st, created = owner.call(
+        "POST",
+        "/api/v1/organization/files",
+        {
+            "purpose": "catalogue_import",
+            "filename": "smoke-import.csv",
+            "content_type": "text/csv",
+            "size_bytes": len(csv_text),
+        },
+    )
+    job: Any = None
+    if st == 201:
+        up = created["upload"]
+        direct(up["method"], swap(up["url"], args.storage), csv_text, up["headers"])
+        fid = created["file"]["id"]
+        owner.call("POST", f"/api/v1/organization/files/{fid}/complete")
+        st, _ = eng.call("POST", "/api/v1/catalogue/imports", {"file_id": fid})
+        check("engineer cannot import", st == 403, st)
+        st, job = owner.call("POST", "/api/v1/catalogue/imports", {"file_id": fid})
+    check(
+        "import preview checks rows",
+        st == 201
+        and (job["valid_rows"], job["duplicate_rows"], job["error_rows"]) == (1, 1, 1),
+        job,
+    )
+    if st == 201:
+        st, done = owner.call("POST", f"/api/v1/catalogue/imports/{job['id']}/publish")
+        check(
+            "import publishes drafts",
+            st == 200 and done["status"] == "published" and done["created_rows"] == 1,
+            done,
+        )
+        st, html = owner.call("GET", f"/app/catalogue/import/{job['id']}")
+        check("import page", st == 200 and "smoke-import.csv" in str(html), st)
+    st, text = eng.call("GET", "/api/v1/catalogue/export.csv?category=pv_module")
+    check(
+        "catalogue export escapes formulas",
+        st == 200 and f"'=1+2 Smoke {run}" in str(text) and "Smoke 550" in str(text),
+        (st, str(text)[:200]),
+    )
+    st, text = owner.call("GET", "/api/v1/sourcing/offers/export.csv")
+    check("price export", st == 200 and f"Smoke Supplier {run}" in str(text), st)
+    st, text = other.call("GET", "/api/v1/sourcing/offers/export.csv")
+    check(
+        "other tenant's price export is empty",
+        st == 200 and f"Smoke Supplier {run}" not in str(text),
+        st,
+    )
+
+    for path in (
+        "/app",
+        "/app/members",
+        "/app/audit",
+        "/app/catalogue/import",
+        "/invite",
+        "/login",
+    ):
         st, _ = owner.call("GET", path)
         check(f"page {path}", st == 200, st)
 

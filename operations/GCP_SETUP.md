@@ -61,7 +61,9 @@ cat > /tmp/cors.json <<JSON
   "responseHeader": ["Content-Type", "x-goog-content-length-range"], "maxAgeSeconds": 3600}]
 JSON
 gcloud storage buckets update gs://$BUCKET --cors-file=/tmp/cors.json
-# Uploads that are requested but never completed are removed by a scheduled cleanup job (Phase 2.5).
+# The cleanup job deletes objects of uploads that were never completed.
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member=serviceAccount:tsdc-jobs@$PROJECT_ID.iam.gserviceaccount.com --role=roles/storage.objectAdmin
 
 # --- Secret Manager ---------------------------------------------------------
 printf '%s' "$(openssl rand -base64 48)" | gcloud secrets create tsdc-app-secret-key --data-file=-
@@ -92,6 +94,19 @@ gcloud run jobs deploy tsdc-migrate --image $IMAGE/api:$TAG --command alembic --
   --set-secrets DATABASE_URL=tsdc-database-url:latest,APP_SECRET_KEY=tsdc-app-secret-key:latest \
   --set-env-vars APP_ENV=dev,GCP_PROJECT_ID=$PROJECT_ID,GCS_BUCKET_FILES=$BUCKET
 gcloud run jobs execute tsdc-migrate --wait
+# daily housekeeping: expire unfinished uploads and stale imports (python -m app.jobs cleanup)
+gcloud run jobs deploy tsdc-cleanup --image $IMAGE/api:$TAG --command python --args=-m,app.jobs,cleanup \
+  --service-account tsdc-jobs@$PROJECT_ID.iam.gserviceaccount.com \
+  --set-cloudsql-instances $PROJECT_ID:$REGION:$SQL_INSTANCE \
+  --set-secrets DATABASE_URL=tsdc-database-url:latest,APP_SECRET_KEY=tsdc-app-secret-key:latest \
+  --set-env-vars APP_ENV=dev,GCP_PROJECT_ID=$PROJECT_ID,GCS_BUCKET_FILES=$BUCKET
+gcloud iam service-accounts create tsdc-scheduler
+gcloud run jobs add-iam-policy-binding tsdc-cleanup --region=$REGION \
+  --member=serviceAccount:tsdc-scheduler@$PROJECT_ID.iam.gserviceaccount.com --role=roles/run.invoker
+gcloud scheduler jobs create http tsdc-cleanup-daily --location=$REGION --schedule="30 21 * * *" \
+  --time-zone=UTC --http-method=POST \
+  --uri=https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/tsdc-cleanup:run \
+  --oauth-service-account-email=tsdc-scheduler@$PROJECT_ID.iam.gserviceaccount.com
 # API
 gcloud run deploy tsdc-api --image $IMAGE/api:$TAG \
   --service-account tsdc-api@$PROJECT_ID.iam.gserviceaccount.com \

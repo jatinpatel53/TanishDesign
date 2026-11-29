@@ -36,10 +36,12 @@ Every new tenant-scoped endpoint must be added to this matrix in the same change
 `scripts/smoke.py` repeats the main journey over HTTP against a running stack (local compose now, Cloud Run
 staging later). It uses only the Python standard library and must never be pointed at production.
 It also loads the catalogue screens (list, add product, product detail, review queue) and checks that
-another tenant gets the not-found page for our product.
+another tenant gets the not-found page for our product. Since step 2.5 it imports a CSV (preview counts, publish,
+engineer refused) and checks that exports escape formulas and never include another tenant's prices.
 
 Browser flows (create product, fill specification, upload datasheet, send for review, return with a note,
-approve as a second user, start a new version) were checked by hand in Chrome for step 2.3. Automated
+approve as a second user, start a new version) were checked by hand in Chrome for step 2.3; the import flow
+(template download, wrong file type, upload, row filters, import, export downloads) for step 2.5. Automated
 browser tests (Playwright) are planned before Gate B.
 
 ## Test data

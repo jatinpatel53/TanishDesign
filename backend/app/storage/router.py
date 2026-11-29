@@ -151,6 +151,8 @@ def complete_upload(
         return _out(f)  # idempotent: completing twice is fine
     if f.status == "rejected":
         raise AppError(422, "file_rejected", f.rejection_reason or "This upload was rejected")
+    if f.status == "expired":
+        raise AppError(422, "upload_expired", "This upload expired. Upload the file again.")
     if f.created_by != tenant.user_id:
         raise AppError(404, "not_found", "File not found")
 

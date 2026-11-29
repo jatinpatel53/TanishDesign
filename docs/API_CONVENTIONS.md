@@ -116,3 +116,38 @@
 - Audit: `supplier.created`, `supplier.updated`, `offer.created`, `offer.updated`, `offer.replaced` (old and new price).
 - Web: **Suppliers** page (`/app/suppliers`, supplier detail with current prices) and a **Supplier prices** section on
   each product page (add price, new price, end now, price history).
+
+## Catalogue import and export (Phase 2.5)
+- Flow: upload the file with purpose `catalogue_import` (CSV UTF-8 or XLSX, 20 MB) → `POST /api/v1/catalogue/imports
+  {file_id}` reads it into staging rows and returns the preview → `POST /imports/{id}/publish` or `/cancel`.
+  Owner, admin and catalogue editor only. One import per file: posting the same `file_id` again returns the existing
+  import (200), and publishing twice is harmless, so retries are safe without an idempotency key.
+- File rules: first row = column names (case and spaces ignored: `Pmax W` = `pmax_w`), comma or semicolon separated,
+  at most 5,000 rows, 200 columns and 1,000 characters per cell. Unknown columns fail the whole file (status
+  `failed`, `error` says which), so a typo never silently drops data. XLSX: first sheet only, cell values not
+  formulas, zip-bomb and XML-bomb protected (defusedxml). The SHA-256 of the file and the importer version are stored.
+- Columns: `category` and `model` (required), `manufacturer`, `mpn`, `sku`, `gtin`, `hsn_code`, `country_of_origin`,
+  `source_reference`, then the specification keys of the row's category. `GET /imports/template.csv?category=` gives
+  the exact header. Blank = unknown (never 0). Numbers use `.` and no thousands separators; yes/no fields take
+  yes/no/true/false/1/0; choice fields are matched case-insensitively.
+- Each row is `valid`, `error` (every problem listed), or `duplicate`: same manufacturer + normalised MPN or same SKU
+  as an existing product of this organization (`duplicate_of_product_id`) or as an earlier row in the file
+  (`duplicate_of_row`). Manufacturers are matched by normalised name (own first, then global); unknown ones are
+  created on publish.
+- Publish creates all `valid` rows as **draft** products with a draft version 1, in one transaction, and checks
+  duplicates again against the catalogue as it is then. Approved data is never touched; imported products still go
+  through review. Rows that fail or already exist are skipped and stay visible. A conflicting concurrent change
+  rolls everything back (409 `publish_conflict`).
+- `GET /imports`, `GET /imports/{id}`, `GET /imports/{id}/rows?status=valid|error|duplicate|created&after=&limit=`.
+- Export: `GET /api/v1/catalogue/export.csv?category=&scope=` (approved data; with a category the columns match that
+  category's import template; 20,000 rows max) and `GET /api/v1/sourcing/offers/export.csv?state=&supplier_id=`
+  (this organization's prices only). CSV is UTF-8 with BOM, sent as an attachment, `Cache-Control: no-store`.
+  Text cells starting with `= + - @`, tab or carriage return (or full-width forms) get a leading `'` so they cannot
+  run as spreadsheet formulas; numbers stay numbers.
+- Audit: `import.created`, `import.published` (counts), `import.cancelled`, `import.expired`, `catalogue.exported`,
+  `offers.exported`, `file.expired`.
+- Cleanup (`python -m app.jobs cleanup`, daily Cloud Run Job `tsdc-cleanup`): uploads still `pending` after 24 hours
+  become `expired` and their object is deleted (completing one then returns 422 `upload_expired`); imports left in
+  preview for 7 days expire; staging rows of expired and cancelled imports are deleted.
+- Web: **Import** and **Export CSV** on the catalogue page, `/app/catalogue/import` (template, upload, recent imports),
+  `/app/catalogue/import/{id}` (row review with filters, import, cancel), and **Export current prices** on Suppliers.

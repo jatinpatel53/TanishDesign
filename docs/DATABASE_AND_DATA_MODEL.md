@@ -54,6 +54,7 @@ Inventory stock movements are append-only transactions; balances are derived or 
 ## Data lifecycle
 Draft -> validated -> submitted for review -> approved -> published -> retired.
 A failed import never partially overwrites approved data. Use staging tables and a transaction for publish. Record source file checksum, importer version, operator, timestamps and row-level validation errors.
+Migration 0006 adds `catalogue_import_jobs` (one per uploaded file; status previewed, failed, published, cancelled or expired; SHA-256, importer version, row counts, who published and when) and `catalogue_import_rows` (the cells as written, the validated data, errors, duplicate links and the created product). Publishing creates draft products only. It also adds the `expired` status for stored files whose upload was never completed.
 
 ## Retention and privacy
 Define retention by jurisdiction and contract. Minimize personal data, support export/deletion workflows where legally required, and retain legally required financial/audit records. Document retention policy before launch.

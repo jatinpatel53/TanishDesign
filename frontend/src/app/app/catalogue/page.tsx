@@ -24,6 +24,10 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   if (sp.category) filters.set("category", sp.category);
   if (sp.scope === "organization" || sp.scope === "global") filters.set("scope", sp.scope);
   const query = filters.toString();
+  // Export takes the category and source filters (search text is not applied to exports).
+  const exportFilters = new URLSearchParams(filters);
+  exportFilters.delete("q");
+  const exportQuery = exportFilters.toString();
 
   const [categories, page] = await Promise.all([
     serverGet<Category[]>("/catalogue/categories"),
@@ -42,11 +46,24 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
             Your company&apos;s products plus the shared global catalogue. Only approved specifications are used in designs.
           </p>
         </div>
-        {canEdit && (
-          <Link href="/app/catalogue/new" className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90">
-            Add product
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={`/api/v1/catalogue/export.csv${exportQuery ? `?${exportQuery}` : ""}`}
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
+          >
+            Export CSV
+          </a>
+          {canEdit && (
+            <Link href="/app/catalogue/import" className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+              Import
+            </Link>
+          )}
+          {canEdit && (
+            <Link href="/app/catalogue/new" className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+              Add product
+            </Link>
+          )}
+        </div>
       </div>
 
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3" role="search">

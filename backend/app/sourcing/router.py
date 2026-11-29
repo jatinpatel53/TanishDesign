@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
 from sqlalchemy import ColumnElement, Select, and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
@@ -22,6 +23,7 @@ from app.auth.sessions import now
 from app.catalogue.normalize import normalize_name
 from app.catalogue.visibility import like_pattern, product_visible
 from app.db.models import Manufacturer, Product, ProductCategory, Supplier, SupplierOffer
+from app.exports.csvfile import Cell, csv_response
 from app.sourcing.schemas import (
     OfferIn,
     OfferOut,
@@ -43,10 +45,16 @@ WriterDep = Annotated[TenantContext, Depends(require_role(*WRITERS))]
 OfferState = Literal["current", "scheduled", "expired", "all"]
 # (offer, supplier, product, category, manufacturer or None, id of the replacing offer or None)
 OfferRow = tuple[Any, ...]
+EXPORT_MAX_ROWS = 20000
 
 
 def _audit(
-    db: Session, tenant: TenantContext, action: str, rtype: str, rid: uuid.UUID, **meta: object
+    db: Session,
+    tenant: TenantContext,
+    action: str,
+    rtype: str,
+    rid: uuid.UUID | None,
+    **meta: object,
 ) -> None:
     record(
         db,
@@ -188,9 +196,10 @@ def update_supplier(
 _Successor = aliased(SupplierOffer)
 
 
-def _offer_query() -> Select[
-    SupplierOffer, Supplier, Product, ProductCategory, Manufacturer, uuid.UUID
-]:
+_OfferSelect = Select[SupplierOffer, Supplier, Product, ProductCategory, Manufacturer, uuid.UUID]
+
+
+def _offer_query() -> _OfferSelect:
     return (
         select(SupplierOffer, Supplier, Product, ProductCategory, Manufacturer, _Successor.id)
         .join(Supplier, Supplier.id == SupplierOffer.supplier_id)
@@ -302,6 +311,19 @@ def _flush_offer(db: Session, tenant: TenantContext, o: SupplierOffer) -> None:
         raise
 
 
+def _in_state(stmt: _OfferSelect, state: OfferState, at: datetime) -> _OfferSelect:
+    if state == "current":
+        return stmt.where(
+            SupplierOffer.valid_from <= at,
+            or_(SupplierOffer.valid_to.is_(None), SupplierOffer.valid_to > at),
+        )
+    if state == "scheduled":
+        return stmt.where(SupplierOffer.valid_from > at)
+    if state == "expired":
+        return stmt.where(SupplierOffer.valid_to <= at)
+    return stmt
+
+
 @router.get("/offers")
 def list_offers(
     tenant: TenantDep,
@@ -321,15 +343,7 @@ def list_offers(
         stmt = stmt.where(SupplierOffer.supplier_id == supplier_id)
     if region_code:
         stmt = stmt.where(SupplierOffer.region_code == region_code)
-    if state == "current":
-        stmt = stmt.where(
-            SupplierOffer.valid_from <= at,
-            or_(SupplierOffer.valid_to.is_(None), SupplierOffer.valid_to > at),
-        )
-    elif state == "scheduled":
-        stmt = stmt.where(SupplierOffer.valid_from > at)
-    elif state == "expired":
-        stmt = stmt.where(SupplierOffer.valid_to <= at)
+    stmt = _in_state(stmt, state, at)
     if cursor:
         ts, oid = decode_cursor(cursor)
         stmt = stmt.where(
@@ -396,6 +410,82 @@ def create_offer(body: OfferIn, tenant: WriterDep, db: DbDep) -> OfferOut:
     )
     db.commit()
     return _offer_out(_load_offer_row(db, tenant, o.id), now())
+
+
+@router.get("/offers/export.csv")
+def export_offers(
+    tenant: TenantDep,
+    db: DbDep,
+    supplier_id: uuid.UUID | None = None,
+    state: OfferState = "current",
+) -> Response:
+    """This organization's prices as CSV. Exports are audited because prices are commercial data."""
+    at = now()
+    stmt = _in_state(
+        _offer_query().where(SupplierOffer.organization_id == tenant.organization_id), state, at
+    )
+    if supplier_id:
+        stmt = stmt.where(SupplierOffer.supplier_id == supplier_id)
+    rows = db.execute(
+        stmt.order_by(Supplier.name, Product.model, SupplierOffer.valid_from).limit(
+            EXPORT_MAX_ROWS + 1
+        )
+    ).all()
+    if len(rows) > EXPORT_MAX_ROWS:
+        raise AppError(
+            422, "export_too_large", f"More than {EXPORT_MAX_ROWS} prices match. Narrow the export."
+        )
+    header = [
+        "supplier",
+        "category",
+        "manufacturer",
+        "model",
+        "mpn",
+        "region_code",
+        "currency_code",
+        "unit_price",
+        "tax_included",
+        "moq",
+        "lead_time_days",
+        "availability_status",
+        "valid_from",
+        "valid_to",
+        "state",
+        "source",
+        "supplier_sku",
+        "notes",
+        "offer_id",
+        "product_id",
+    ]
+    out: list[list[Cell]] = []
+    for o, s, p, c, m, _succ in rows:
+        out.append(
+            [
+                s.name,
+                c.code,
+                m.name if m else None,
+                p.model,
+                p.mpn,
+                o.region_code,
+                o.currency_code,
+                o.unit_price,
+                o.tax_included,
+                o.moq,
+                o.lead_time_days,
+                o.availability_status,
+                o.valid_from,
+                o.valid_to,
+                _state(o, at),
+                o.source,
+                o.supplier_sku,
+                o.notes,
+                str(o.id),
+                str(p.id),
+            ]
+        )
+    _audit(db, tenant, "offers.exported", "offer", None, rows=len(out), state=state)
+    db.commit()
+    return csv_response(f"supplier-prices-{at.strftime('%Y%m%d')}.csv", header, out)
 
 
 @router.get("/offers/{offer_id}")
