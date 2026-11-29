@@ -390,11 +390,42 @@ def main() -> int:
         st,
     )
 
+    # Customers and contacts (Phase 3.1).
+    st, cust = owner.call(
+        "POST",
+        "/api/v1/customers",
+        {
+            "name": f"Smoke Customer {run}",
+            "customer_type": "commercial",
+            "city": "Pune",
+            "primary_contact": {"name": "Smoke Contact", "phone": "+91 98765 43210"},
+        },
+    )
+    check(
+        "create customer with contact",
+        st == 201 and isinstance(cust, dict) and len(cust.get("contacts", [])) == 1,
+        cust,
+    )
+    if isinstance(cust, dict) and "id" in cust:
+        st, _ = other.call("GET", f"/api/v1/customers/{cust['id']}")
+        check("other tenant cannot see our customer", st == 404, st)
+        st, html = owner.call("GET", f"/app/customers/{cust['id']}")
+        check("customer page shows contact", st == 200 and "Smoke Contact" in str(html), st)
+    st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
+    check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
+    st, text = other.call("GET", "/api/v1/customers/export.csv")
+    check(
+        "other tenant's customer export is empty",
+        st == 200 and f"Smoke Customer {run}" not in str(text),
+        st,
+    )
+
     for path in (
         "/app",
         "/app/members",
         "/app/audit",
         "/app/catalogue/import",
+        "/app/customers/new",
         "/invite",
         "/login",
     ):

@@ -29,8 +29,8 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | Step | Scope | Status |
 |---|---|---|
 | 3.0 | Professional redesign: design tokens and shared components (buttons, cards, tables, alerts), sidebar app shell with mobile drawer, landing page, dashboard with live counts (`GET /organization/summary`) and a role-aware setup checklist, split-screen sign-in pages, friendly 404 and error pages | **Done** |
-| 3.1 | Customers and contacts: API, list/search, detail, forms, audit | Next |
-| 3.2 | Sites: address, location, roof and grid connection details | Planned |
+| 3.1 | Customers and contacts: migration 0007 (customer type, GSTIN, billing address, notes, archive; `customer_contacts` with one main contact), API with search, paging, duplicate warning (email or GSTIN), CSV export, audit without personal data; list, add, detail and contacts screens; dashboard count | **Done** |
+| 3.2 | Sites: address, location, roof and grid connection details | Next |
 | 3.3 | Projects: wizard (grid-tied), status, revisions with release lock, autosave | Planned |
 | ✅ | **Check-in** (owner reviews at the end) | |
 

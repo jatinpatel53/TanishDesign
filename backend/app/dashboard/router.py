@@ -6,7 +6,15 @@ from sqlalchemy import func, or_, select
 
 from app.auth.deps import DbDep
 from app.auth.sessions import now
-from app.db.models import ImportJob, Membership, Product, SpecVersion, Supplier, SupplierOffer
+from app.db.models import (
+    Customer,
+    ImportJob,
+    Membership,
+    Product,
+    SpecVersion,
+    Supplier,
+    SupplierOffer,
+)
 from app.tenancy.context import TenantDep
 
 router = APIRouter(prefix="/api/v1/organization", tags=["dashboard"])
@@ -20,6 +28,7 @@ class SummaryOut(BaseModel):
     suppliers: int
     current_prices: int
     imports_waiting: int
+    customers: int
 
 
 @router.get("/summary")
@@ -68,5 +77,10 @@ def summary(tenant: TenantDep, db: DbDep) -> SummaryOut:
             select(func.count())
             .select_from(ImportJob)
             .where(ImportJob.organization_id == org, ImportJob.status == "previewed")
+        ),
+        customers=count(
+            select(func.count())
+            .select_from(Customer)
+            .where(Customer.organization_id == org, Customer.status == "active")
         ),
     )

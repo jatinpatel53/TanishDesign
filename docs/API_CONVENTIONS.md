@@ -154,5 +154,21 @@
 
 ## Organization summary (Phase 3.0)
 `GET /api/v1/organization/summary` (any member) returns counts for the dashboard: `members`, `products`,
-`approved_products`, `versions_in_review`, `suppliers`, `current_prices`, `imports_waiting`. Counts are for the active
+`approved_products`, `versions_in_review`, `suppliers`, `current_prices`, `imports_waiting`,
+`customers` (active). Counts are for the active
 organization only and never include another tenant's data.
+
+## Customers and contacts (Phase 3.1)
+- `GET /api/v1/customers?q=&state=active|archived|all&limit=&cursor=` lists customers A to Z (keyset cursor on
+  name). `q` matches name, email, phone, city, GSTIN and any contact's name, email or phone.
+- `POST /api/v1/customers` creates a customer, optionally with `primary_contact`. Only `name` is required;
+  `customer_type` is residential, commercial, industrial, institutional or government; `country_code` defaults to IN.
+  If another customer in the organization has the same email or GSTIN the answer is 409 `duplicate_customer` with
+  `existing_customer_id` and `existing_customer_name`; repeat with `?force=true` to save anyway.
+- `GET/PATCH /api/v1/customers/{id}`. Customers are archived (`status: archived`), never deleted.
+- Contacts: `POST /customers/{id}/contacts`, `PATCH` and `DELETE /customers/{id}/contacts/{contact_id}`. The first
+  contact becomes the main contact; at most one main contact per customer (database index). Removing the main
+  contact promotes the oldest remaining one.
+- `GET /api/v1/customers/export.csv` (not viewers) is audited as `customers.exported`.
+- Writers: owner, admin, sales, engineer. Every member can read. Audit metadata names changed fields only, never
+  emails or phone numbers.

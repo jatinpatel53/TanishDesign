@@ -5,7 +5,7 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
 import { getMe, serverGet } from "@/lib/api";
-import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, MANAGER_ROLES, ROLE_LABEL, SOURCING_WRITER_ROLES } from "@/lib/roles";
+import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, CRM_WRITER_ROLES, MANAGER_ROLES, ROLE_LABEL, SOURCING_WRITER_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,7 @@ type Summary = {
   suppliers: number;
   current_prices: number;
   imports_waiting: number;
+  customers: number;
 };
 
 function greeting(): string {
@@ -45,6 +46,18 @@ export default async function Dashboard() {
   const s = await serverGet<Summary>("/organization/summary");
   const role = mine.role;
   const steps: Step[] = [
+    ...(CRM_WRITER_ROLES.has(role)
+      ? [
+          {
+            done: (s?.customers ?? 0) > 0,
+            title: "Add your first customer",
+            text: "Keep each customer's contacts and billing details ready for proposals.",
+            href: "/app/customers/new",
+            cta: "Add a customer",
+            icon: "building" as IconName,
+          },
+        ]
+      : []),
     ...(CATALOGUE_EDITOR_ROLES.has(role)
       ? [
           {
@@ -90,17 +103,25 @@ export default async function Dashboard() {
         title={`${greeting()}, ${first}`}
         description={`${mine.organization_name} · ${ROLE_LABEL[role] ?? role}`}
         actions={
-          CATALOGUE_EDITOR_ROLES.has(role) && (
-            <Link href="/app/catalogue/new" className="btn btn-primary">
+          CRM_WRITER_ROLES.has(role) ? (
+            <Link href="/app/customers/new" className="btn btn-primary">
               <Icon name="plus" className="h-4 w-4" />
-              Add product
+              Add customer
             </Link>
+          ) : (
+            CATALOGUE_EDITOR_ROLES.has(role) && (
+              <Link href="/app/catalogue/new" className="btn btn-primary">
+                <Icon name="plus" className="h-4 w-4" />
+                Add product
+              </Link>
+            )
           )
         }
       />
 
       {s && (
-        <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <StatCard label="Customers" value={s.customers} icon="building" href="/app/customers" />
           <StatCard label="Products" value={s.products} icon="box" href="/app/catalogue?scope=organization" hint={`${s.approved_products} approved`} />
           <StatCard
             label="Waiting for review"
@@ -147,8 +168,9 @@ export default async function Dashboard() {
         </section>
       )}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[
+          { icon: "building" as IconName, title: "Customers", text: "Find a customer and the right person to call.", href: "/app/customers" },
           { icon: "box" as IconName, title: "Product catalogue", text: "Search approved specifications and datasheets.", href: "/app/catalogue" },
           { icon: "truck" as IconName, title: "Suppliers and prices", text: "Compare current supplier prices by region.", href: "/app/suppliers" },
           { icon: "users" as IconName, title: "Team and roles", text: "See who has access and what they can do.", href: "/app/members" },

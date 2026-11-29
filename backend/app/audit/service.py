@@ -46,6 +46,13 @@ ACTIONS: frozenset[str] = frozenset(
         "import.cancelled",
         "import.expired",
         "file.expired",
+        "customer.created",
+        "customer.updated",
+        "customer.archived",
+        "customer.contact_added",
+        "customer.contact_updated",
+        "customer.contact_removed",
+        "customers.exported",
     }
 )
 

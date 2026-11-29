@@ -20,3 +20,6 @@ export const CATALOGUE_APPROVER_ROLES = new Set(["owner", "admin", "catalogue_ap
 
 // Suppliers and prices; mirror WRITERS in backend/app/sourcing/router.py. Every member can read.
 export const SOURCING_WRITER_ROLES = new Set(["owner", "admin", "procurement"]);
+
+// Customers, sites and projects; mirror WRITERS in backend/app/crm/customers.py. Every member can read.
+export const CRM_WRITER_ROLES = new Set(["owner", "admin", "sales", "engineer"]);
