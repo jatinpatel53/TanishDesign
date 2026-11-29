@@ -420,6 +420,20 @@ export default function ProjectWorkspace({ initial, canEdit, canReview }: Props)
         </div>
 
         <aside className="space-y-6">
+          <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-blue-950 p-5 text-white shadow-sm">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-amber-300">
+              <Icon name="grid" className="h-4 w-4" />
+              Roof layout
+            </div>
+            <p className="mt-2 text-sm text-slate-200">
+              Draw the roofs and obstacles, then fill them with modules. The layout sets the system size of {revisionLabel(n)}.
+            </p>
+            <Link href={`/app/projects/${p.id}/design`} className="btn mt-4 w-full bg-amber-400 text-slate-900 hover:bg-amber-300">
+              {editable ? "Open design studio" : "View roof layout"}
+              <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+          </section>
+
           <section className="card card-body">
             <h2 className="section-title">Fit with the site</h2>
             <dl className="mt-3 space-y-3 text-sm">
@@ -458,6 +472,7 @@ export default function ProjectWorkspace({ initial, canEdit, canReview }: Props)
                       : `Started ${fmtDateTime(r.created_at)}${r.created_by_name ? ` by ${r.created_by_name}` : ""}`}
                   </p>
                   {r.release_note && <p className="mt-1 text-xs italic text-slate-600">“{r.release_note}”</p>}
+                  <Link href={`/app/projects/${p.id}/design?revision=${r.revision_number}`} className="link mt-1 inline-block text-xs">Roof layout</Link>
                 </li>
               ))}
             </ol>
@@ -473,7 +488,7 @@ export default function ProjectWorkspace({ initial, canEdit, canReview }: Props)
           <section className="card card-body border-dashed">
             <h2 className="section-title">Coming next</h2>
             <p className="mt-1 text-sm text-slate-500">
-              The design studio adds roof layout, string sizing, cable checks and a bill of materials from your catalogue, then a branded proposal.
+              String sizing, cable checks and a bill of materials from your catalogue, then a branded proposal.
             </p>
           </section>
         </aside>

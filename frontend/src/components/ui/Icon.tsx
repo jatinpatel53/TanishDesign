@@ -1,5 +1,16 @@
 /** Small stroke icons (24px grid), drawn inline so no icon package is needed. */
 const PATHS: Record<string, string> = {
+  undo: "M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 8",
+  redo: "M21 7v6h-6M21 13a9 9 0 1 1-3-7.7L21 8",
+  fit: "M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3",
+  pointer: "M4 3l7 17 2.5-7.5L21 10z",
+  polygon: "M12 2l9 6.5-3.5 11h-11L3 8.5z",
+  square: "M4 4h16v16H4z",
+  grid: "M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18",
+  panel: "M3 4h18v16H3zM3 9h18M9 9v11",
+  zoomin: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35M11 8v6M8 11h6",
+  zoomout: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35M8 11h6",
+  alert: "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
   dashboard: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z",
   box: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
   check: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9",

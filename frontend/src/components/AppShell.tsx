@@ -144,7 +144,7 @@ export default function AppShell({ me, children }: { me: Me; children: React.Rea
           </div>
           <LogoutButton />
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+        <main className={`mx-auto px-4 sm:px-6 lg:px-8 ${path.endsWith("/design") ? "max-w-[1600px] py-4" : "max-w-6xl py-6 lg:py-8"}`}>{children}</main>
       </div>
     </div>
   );

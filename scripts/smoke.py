@@ -491,6 +491,12 @@ def main() -> int:
                     st == 200 and "1,561 kWh" in str(html) and "PRJ-" in str(html),
                     st,
                 )
+                st, html = owner.call("GET", f"/app/projects/{proj['id']}/design")
+                check(
+                    "design studio page renders",
+                    st == 200 and "Roof layout" in str(html) and "Layout checks" in str(html),
+                    st,
+                )
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
     check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
     st, text = other.call("GET", "/api/v1/customers/export.csv")
