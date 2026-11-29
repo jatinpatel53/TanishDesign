@@ -1,48 +1,86 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { getReadiness } from "@/lib/api";
+import Icon, { type IconName } from "@/components/ui/Icon";
+import { getMe, getReadiness } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
+const FEATURES: { icon: IconName; title: string; text: string }[] = [
+  { icon: "box", title: "Approved product catalogue", text: "Modules, inverters, batteries and BOS with typed specifications, datasheets and a two-person approval step." },
+  { icon: "truck", title: "Supplier prices with history", text: "Regional prices with validity dates. Old prices are kept, never overwritten, so every quote is traceable." },
+  { icon: "upload", title: "Spreadsheet import", text: "Bring your existing price lists and product sheets in minutes, with every row checked before it is saved." },
+  { icon: "bolt", title: "Engineering checks", text: "String sizing and inverter matching with clear warnings and the assumptions behind them." },
+  { icon: "file", title: "Proposals and BOMs", text: "Branded customer proposals and bills of material that match the approved design exactly." },
+  { icon: "shield", title: "Private and secure", text: "Each company's data is isolated, every change is logged, and everything runs on Google Cloud in Mumbai." },
+];
+
 export default async function Home() {
+  if (await getMe()) redirect("/app");
   const ready = await getReadiness();
   const ok = ready?.status === "ready";
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <h1 className="text-3xl font-semibold text-brand">Tanish Solar Design Cloud</h1>
-      <p className="mt-2 text-slate-600">
-        Solar design, engineering checks, BOM and proposals.
-      </p>
-      <div className="mt-6 flex gap-3">
-        <Link href="/login" className="rounded-md bg-brand px-4 py-2 font-medium text-white hover:opacity-90">
-          Sign in
+    <div className="min-h-screen bg-white">
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+        <Link href="/" className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-sun to-amber-500 text-white shadow-sm">
+            <Icon name="sun" className="h-5 w-5" />
+          </span>
+          <span className="font-semibold text-slate-900">Tanish Solar Design Cloud</span>
         </Link>
-        <Link href="/register" className="rounded-md border border-slate-300 px-4 py-2 hover:bg-slate-50">
-          Create account
-        </Link>
-      </div>
+        <nav className="flex items-center gap-2">
+          <Link href="/login" className="btn btn-ghost">Sign in</Link>
+          <Link href="/register" className="btn btn-primary">Create account</Link>
+        </nav>
+      </header>
 
-      <section className="mt-10 rounded-lg border border-slate-200 p-5" aria-live="polite">
-        <h2 className="text-sm font-medium uppercase tracking-wide text-slate-500">System status</h2>
-        <p className="mt-2 flex items-center gap-2">
-          <span
-            className={`inline-block h-2.5 w-2.5 rounded-full ${ok ? "bg-emerald-500" : "bg-red-500"}`}
-            aria-hidden
-          />
-          {ready === null ? "API unreachable" : ok ? "API and database ready" : "API not ready"}
-        </p>
-        {ready && (
-          <dl className="mt-3 grid grid-cols-2 gap-1 text-sm text-slate-600">
-            {Object.entries(ready.checks).map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="capitalize">{k}</dt>
-                <dd className="font-mono">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+      <section className="relative isolate overflow-hidden">
+        <div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-[32rem] bg-gradient-to-b from-brand-soft/60 to-white" />
+        <div aria-hidden className="absolute right-[-8rem] top-[-6rem] -z-10 h-96 w-96 rounded-full bg-sun/20 blur-3xl" />
+        <div className="mx-auto max-w-6xl px-6 pb-16 pt-12 text-center sm:pt-20">
+          <p className="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-white px-3 py-1 text-xs font-medium text-brand-dark shadow-sm">
+            <Icon name="sun" className="h-3.5 w-3.5 text-amber-500" /> Built for Indian solar EPCs and installers
+          </p>
+          <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
+            Design, check and sell rooftop solar in one place
+          </h1>
+          <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600">
+            Keep your catalogue and supplier prices in order, design systems your engineers can trust, and send proposals
+            your customers understand.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/register" className="btn btn-primary px-5 py-3 text-base">
+              Start free <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+            <Link href="/login" className="btn btn-secondary px-5 py-3 text-base">Sign in</Link>
+          </div>
+        </div>
       </section>
-    </main>
+
+      <section className="mx-auto max-w-6xl px-6 pb-20">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="card card-body">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-soft text-brand">
+                <Icon name={f.icon} />
+              </span>
+              <h2 className="mt-4 font-semibold text-slate-900">{f.title}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{f.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-200">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-sm text-slate-500">
+          <span>© Tanish Solar Design Cloud</span>
+          <span className="flex items-center gap-2" aria-live="polite">
+            <span className={`inline-block h-2 w-2 rounded-full ${ok ? "bg-emerald-500" : "bg-red-500"}`} aria-hidden />
+            {ready === null ? "Service unreachable" : ok ? "All systems working" : "Service starting"}
+          </span>
+        </div>
+      </footer>
+    </div>
   );
 }

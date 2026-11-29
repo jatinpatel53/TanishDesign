@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import AuthLayout from "@/components/ui/AuthLayout";
 import { apiPost, describeError, safeNext } from "@/lib/client";
 
 type Mode = "login" | "register";
 
-const input =
-  "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30";
+const input = "input";
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -33,26 +33,28 @@ export default function AuthForm({ mode }: { mode: Mode }) {
 
   const isRegister = mode === "register";
   return (
-    <main className="mx-auto max-w-sm px-6 py-16">
-      <h1 className="text-2xl font-semibold text-brand">{isRegister ? "Create your account" : "Sign in"}</h1>
-      <form onSubmit={onSubmit} className="mt-8 space-y-4" noValidate>
+    <AuthLayout
+      title={isRegister ? "Create your account" : "Sign in"}
+      subtitle={isRegister ? "Set up your company workspace in under a minute." : "Welcome back. Sign in to your workspace."}
+    >
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {isRegister && (
           <>
-            <label className="block text-sm font-medium">
+            <label className="field-label">
               Your name
               <input name="full_name" required autoComplete="name" className={input} />
             </label>
-            <label className="block text-sm font-medium">
+            <label className="field-label">
               Company name
               <input name="organization_name" required autoComplete="organization" className={input} />
             </label>
           </>
         )}
-        <label className="block text-sm font-medium">
+        <label className="field-label">
           Email
           <input name="email" type="email" required autoComplete="email" className={input} />
         </label>
-        <label className="block text-sm font-medium">
+        <label className="field-label">
           Password
           <input
             name="password"
@@ -62,32 +64,32 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             autoComplete={isRegister ? "new-password" : "current-password"}
             className={input}
           />
-          {isRegister && <span className="mt-1 block text-xs text-slate-500">At least 12 characters.</span>}
+          {isRegister && <span className="hint block">At least 12 characters.</span>}
         </label>
         {error && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="alert-error">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-md bg-brand px-4 py-2 font-medium text-white hover:opacity-90 disabled:opacity-60"
+          className="btn btn-primary w-full py-2.5"
         >
           {busy ? "Please wait…" : isRegister ? "Create account" : "Sign in"}
         </button>
       </form>
-      <p className="mt-6 text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-slate-600">
         {isRegister ? (
           <>
-            Already have an account? <Link className="text-brand underline" href="/login">Sign in</Link>
+            Already have an account? <Link className="link" href="/login">Sign in</Link>
           </>
         ) : (
           <>
-            New here? <Link className="text-brand underline" href="/register">Create an account</Link>
+            New here? <Link className="link" href="/register">Create an account</Link>
           </>
         )}
       </p>
-    </main>
+    </AuthLayout>
   );
 }

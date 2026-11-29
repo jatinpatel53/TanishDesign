@@ -28,7 +28,7 @@ export default function ReviewActions({ productId, versionId, blocked }: Props) 
 
   if (blocked) {
     return (
-      <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+      <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
         You created, edited or sent this version for review, so someone else has to approve it.
       </p>
     );
@@ -45,7 +45,7 @@ export default function ReviewActions({ productId, versionId, blocked }: Props) 
           onChange={(e) => setNote(e.target.value)}
           maxLength={2000}
           rows={3}
-          className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5"
+          className="input"
         />
       </label>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
@@ -54,7 +54,7 @@ export default function ReviewActions({ productId, versionId, blocked }: Props) 
           type="button"
           onClick={() => act("approve")}
           disabled={busy}
-          className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+          className="btn bg-emerald-700 text-white shadow-sm hover:bg-emerald-800"
         >
           Approve
         </button>
@@ -62,7 +62,7 @@ export default function ReviewActions({ productId, versionId, blocked }: Props) 
           type="button"
           onClick={() => act("return")}
           disabled={busy}
-          className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+          className="btn btn-secondary"
         >
           Return for changes
         </button>

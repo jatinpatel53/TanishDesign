@@ -25,7 +25,7 @@ export default function SuppliersPanel({ suppliers, canEdit }: { suppliers: Supp
             onCancel={() => setAdding(false)}
           />
         ) : (
-          <button type="button" onClick={() => setAdding(true)} className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90">
+          <button type="button" onClick={() => setAdding(true)} className="btn btn-primary">
             Add supplier
           </button>
         ))}
@@ -33,11 +33,11 @@ export default function SuppliersPanel({ suppliers, canEdit }: { suppliers: Supp
       {shown.length === 0 ? (
         <p className="text-slate-600">{canEdit ? "No suppliers yet. Add the companies you buy from." : "No suppliers yet."}</p>
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+        <ul className="card divide-y divide-slate-100">
           {shown.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div>
-                <Link href={`/app/suppliers/${s.id}`} className="font-medium text-brand hover:underline">{s.name}</Link>
+                <Link href={`/app/suppliers/${s.id}`} className="link">{s.name}</Link>
                 {s.scope === "global" && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">Platform</span>}
                 {s.status === "inactive" && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">Inactive</span>}
                 <p className="text-sm text-slate-500">

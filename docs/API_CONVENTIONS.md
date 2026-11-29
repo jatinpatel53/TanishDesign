@@ -151,3 +151,8 @@
   preview for 7 days expire; staging rows of expired and cancelled imports are deleted.
 - Web: **Import** and **Export CSV** on the catalogue page, `/app/catalogue/import` (template, upload, recent imports),
   `/app/catalogue/import/{id}` (row review with filters, import, cancel), and **Export current prices** on Suppliers.
+
+## Organization summary (Phase 3.0)
+`GET /api/v1/organization/summary` (any member) returns counts for the dashboard: `members`, `products`,
+`approved_products`, `versions_in_review`, `suppliers`, `current_prices`, `imports_waiting`. Counts are for the active
+organization only and never include another tenant's data.

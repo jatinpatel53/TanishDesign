@@ -68,7 +68,7 @@ export default function ImportReview({ job, initial }: Props) {
       </div>
 
       {job.status === "failed" && (
-        <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p className="font-medium">This file could not be imported.</p>
           <p className="mt-1">{job.error}</p>
           <p className="mt-2">Fix the file and upload it again. The template shows the column names.</p>
@@ -76,7 +76,7 @@ export default function ImportReview({ job, initial }: Props) {
       )}
 
       {job.status === "previewed" && (
-        <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
           {job.valid_rows > 0 ? (
             <p>
               <strong>{job.valid_rows}</strong> {job.valid_rows === 1 ? "product is" : "products are"} ready. Importing creates them as
@@ -91,20 +91,20 @@ export default function ImportReview({ job, initial }: Props) {
             {job.valid_rows > 0 &&
               (confirming ? (
                 <>
-                  <button type="button" disabled={busy} onClick={() => act("publish")} className="rounded-md bg-brand px-3 py-2 font-medium text-white hover:opacity-90 disabled:opacity-50">
+                  <button type="button" disabled={busy} onClick={() => act("publish")} className="btn btn-primary">
                     {busy ? "Importing…" : `Yes, create ${job.valid_rows} draft${job.valid_rows === 1 ? "" : "s"}`}
                   </button>
-                  <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-md border border-slate-300 px-3 py-2 hover:bg-white">
+                  <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="btn btn-secondary">
                     Back
                   </button>
                 </>
               ) : (
-                <button type="button" disabled={busy} onClick={() => setConfirming(true)} className="rounded-md bg-brand px-3 py-2 font-medium text-white hover:opacity-90 disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => setConfirming(true)} className="btn btn-primary">
                   Import {job.valid_rows} product{job.valid_rows === 1 ? "" : "s"}
                 </button>
               ))}
             {!confirming && (
-              <button type="button" disabled={busy} onClick={() => act("cancel")} className="rounded-md border border-slate-300 px-3 py-2 hover:bg-white disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => act("cancel")} className="btn btn-secondary">
                 Cancel import
               </button>
             )}
@@ -134,27 +134,27 @@ export default function ImportReview({ job, initial }: Props) {
               </button>
             ))}
           </div>
-          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
+          <div className="card mt-3 overflow-x-auto">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">Row</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Product</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Category</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Details</th>
+                  <th scope="col">Row</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Product</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {rows.map((r) => (
                   <tr key={r.row_number} className="align-top">
-                    <td className="px-3 py-2 tabular-nums text-slate-500">{r.row_number}</td>
-                    <td className="px-3 py-2">
+                    <td className="tabular-nums text-slate-500">{r.row_number}</td>
+                    <td>
                       <RowStatusBadge status={r.status} />
                     </td>
-                    <td className="px-3 py-2">
+                    <td>
                       {r.product_id ? (
-                        <Link href={`/app/catalogue/${r.product_id}`} className="font-medium text-brand hover:underline">
+                        <Link href={`/app/catalogue/${r.product_id}`} className="link">
                           {r.raw.model}
                         </Link>
                       ) : (
@@ -164,8 +164,8 @@ export default function ImportReview({ job, initial }: Props) {
                         {[r.raw.manufacturer, r.raw.mpn].filter(Boolean).join(" · ")}
                       </p>
                     </td>
-                    <td className="px-3 py-2 text-slate-600">{r.raw.category}</td>
-                    <td className="px-3 py-2">
+                    <td className="text-slate-600">{r.raw.category}</td>
+                    <td>
                       {r.errors.length > 0 && (
                         <ul className="list-disc pl-4 text-red-700">
                           {r.errors.map((e) => (
@@ -174,7 +174,7 @@ export default function ImportReview({ job, initial }: Props) {
                         </ul>
                       )}
                       {r.duplicate_of_product_id && (
-                        <Link href={`/app/catalogue/${r.duplicate_of_product_id}`} className="text-brand hover:underline">
+                        <Link href={`/app/catalogue/${r.duplicate_of_product_id}`} className="link">
                           See the existing product
                         </Link>
                       )}
@@ -199,7 +199,7 @@ export default function ImportReview({ job, initial }: Props) {
             </table>
           </div>
           {after !== null && (
-            <button type="button" disabled={busy} onClick={() => load(tab, after)} className="mt-3 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => load(tab, after)} className="mt-3 btn btn-secondary">
               {busy ? "Loading…" : "Show more rows"}
             </button>
           )}

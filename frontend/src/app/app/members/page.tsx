@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
 
-import AppHeader from "@/components/AppHeader";
 import MembersPanel from "@/components/MembersPanel";
 import { getMe, serverGet, type Invitation, type Member } from "@/lib/api";
 import { MANAGER_ROLES } from "@/lib/roles";
@@ -20,15 +20,14 @@ export default async function MembersPage() {
   ]);
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
-      <AppHeader me={me} />
-      <h1 className="mt-8 text-2xl font-semibold">Members of {mine.organization_name}</h1>
+    <div>
+      <PageHeader title="Team" description={`People in ${mine.organization_name} and what each of them can do.`} />
       <MembersPanel
         members={members ?? []}
         invitations={invitations ?? []}
         myUserId={me.user.id}
         myRole={mine.role}
       />
-    </main>
+    </div>
   );
 }

@@ -41,20 +41,21 @@ export default function ImportUpload() {
 
   return (
     <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3">
-      <label className="flex flex-col text-sm">
-        <span className="text-slate-600">CSV or Excel file (up to {MAX_MB} MB, 5,000 rows)</span>
+      <label className="field-label flex-1">
+        CSV or Excel file
+        <span className="hint block font-normal">Up to {MAX_MB} MB and 5,000 rows.</span>
         <input
           name="file"
           type="file"
           accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          className="mt-1 text-sm"
+          className="mt-2 block w-full rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:border-brand"
           disabled={busy !== null}
         />
       </label>
       <button
         type="submit"
         disabled={busy !== null}
-        className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+        className="btn btn-primary"
       >
         {busy ?? "Upload and check"}
       </button>

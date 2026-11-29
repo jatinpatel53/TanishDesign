@@ -7,7 +7,7 @@ import type { Invitation, Member } from "@/lib/api";
 import { apiCall, apiPost, describeError } from "@/lib/client";
 import { MANAGER_ROLES, ROLE_LABEL, ROLES } from "@/lib/roles";
 
-const input = "rounded-md border border-slate-300 px-2 py-1.5";
+const input = "input";
 
 type Props = { members: Member[]; invitations: Invitation[]; myUserId: string; myRole: string };
 
@@ -32,11 +32,11 @@ export default function MembersPanel({ members, invitations, myUserId, myRole }:
   return (
     <div className="mt-6 space-y-10">
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        <p role="alert" className="alert-error">{error}</p>
       )}
 
       <section>
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+        <ul className="card divide-y divide-slate-100">
           {members.map((m) => (
             <li key={m.membership_id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div>
@@ -55,7 +55,7 @@ export default function MembersPanel({ members, invitations, myUserId, myRole }:
                   </select>
                   <button
                     type="button"
-                    className="rounded-md border border-slate-300 px-2 py-1.5 text-sm text-red-700 hover:bg-red-50"
+                    className="btn btn-danger btn-sm"
                     onClick={() => {
                       if (window.confirm(`Remove ${m.full_name} from this organization?`)) {
                         run(apiCall("DELETE", `/organization/members/${m.membership_id}`));
@@ -75,7 +75,7 @@ export default function MembersPanel({ members, invitations, myUserId, myRole }:
 
       {canManage && (
         <section>
-          <h2 className="text-lg font-semibold">Invite someone</h2>
+          <h2 className="section-title">Invite someone</h2>
           <form
             className="mt-3 flex flex-wrap items-end gap-3"
             onSubmit={async (e) => {
@@ -103,16 +103,16 @@ export default function MembersPanel({ members, invitations, myUserId, myRole }:
                 {assignable.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </select>
             </label>
-            <button type="submit" className="rounded-md bg-brand px-4 py-2 font-medium text-white hover:opacity-90">
+            <button type="submit" className="btn btn-primary">
               Create invitation
             </button>
           </form>
           {link && (
-            <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm">
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
               <p className="font-medium">Invitation created. Send this link to the person (it works once, for 7 days):</p>
               <div className="mt-2 flex gap-2">
                 <input readOnly value={link} className={`${input} w-full font-mono text-xs`} onFocus={(e) => e.target.select()} />
-                <button type="button" className="rounded-md border border-slate-300 px-3" onClick={() => navigator.clipboard.writeText(link)}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigator.clipboard.writeText(link)}>
                   Copy
                 </button>
               </div>
@@ -124,7 +124,7 @@ export default function MembersPanel({ members, invitations, myUserId, myRole }:
           {invitations.length === 0 ? (
             <p className="mt-2 text-sm text-slate-500">None.</p>
           ) : (
-            <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200">
+            <ul className="mt-2 card divide-y divide-slate-100">
               {invitations.map((i) => (
                 <li key={i.id} className="flex items-center justify-between px-4 py-3 text-sm">
                   <span>

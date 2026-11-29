@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /** Server-side API base URL (Cloud Run service URL in hosted environments). */
 export function apiBaseUrl(): string {
@@ -49,7 +50,7 @@ export async function serverGet<T>(path: string): Promise<T | null> {
 }
 
 /** The signed-in user, or null. */
-export const getMe = () => serverGet<Me>("/auth/me");
+export const getMe = cache(() => serverGet<Me>("/auth/me")); // one lookup per request
 
 export type AuditEvent = {
   id: string;

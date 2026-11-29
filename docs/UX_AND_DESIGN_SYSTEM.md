@@ -3,6 +3,18 @@
 ## Product experience
 Professional, engineering-oriented, clean white interface. Use a consistent design system with accessible contrast and responsive layouts. Tenant branding changes logo/accent/brand identity without breaking usability or platform operator notices.
 
+## Design system (Phase 3.0)
+- Brand: teal `#0f766e` (brand), soft teal surfaces, sun amber `#f59e0b` as the accent and logo colour; slate greys for text.
+- Font: Inter with the system font stack as fallback. Cards use rounded-xl corners, a thin slate border and a soft shadow.
+- Shared CSS classes in `globals.css`: `btn` (`btn-primary`, `btn-secondary`, `btn-ghost`, `btn-danger`, `btn-sm`), `card`,
+  `card-body`, `field-label`, `input`, `hint`, `link`, `data-table`, `alert-error`, `alert-success`, `page-title`,
+  `page-subtitle`, `section-title`.
+- Shared components in `components/ui`: `Icon` (inline SVG, no icon font), `PageHeader` (title, description, actions,
+  back link), `StatCard`, `EmptyState`, `AuthLayout`.
+- App shell: fixed sidebar on desktop, drawer on mobile (closes on navigation), top bar with organization, role, user
+  initials and sign out. Navigation items appear only for roles that can use them.
+- Every list has an empty state that says what to do next; every page has a title and one short description.
+
 ## Main navigation
 - Dashboard
 - Customers

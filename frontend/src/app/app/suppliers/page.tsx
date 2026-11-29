@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
+import Icon from "@/components/ui/Icon";
 
-import AppHeader from "@/components/AppHeader";
 import SuppliersPanel from "@/components/sourcing/SuppliersPanel";
 import { getMe, serverGet } from "@/lib/api";
 import { SOURCING_WRITER_ROLES } from "@/lib/roles";
@@ -16,22 +17,22 @@ export default async function SuppliersPage() {
   const suppliers = await serverGet<Supplier[]>("/sourcing/suppliers?include_inactive=true");
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Suppliers</h1>
-        <a href="/api/v1/sourcing/offers/export.csv" className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
-          Export current prices (CSV)
-        </a>
-      </div>
-      <p className="mt-1 text-sm text-slate-500">
-        Where you buy from. Prices are added per product on each catalogue page and are visible only to {mine.organization_name}.
-      </p>
+    <div>
+      <PageHeader
+        title="Suppliers"
+        description={`Where you buy from. Prices are added per product on each catalogue page and are visible only to ${mine.organization_name}.`}
+        actions={
+          <a href="/api/v1/sourcing/offers/export.csv" className="btn btn-secondary">
+            <Icon name="download" className="h-4 w-4" />
+            Export current prices (CSV)
+          </a>
+        }
+      />
       {suppliers ? (
         <SuppliersPanel suppliers={suppliers} canEdit={SOURCING_WRITER_ROLES.has(mine.role)} />
       ) : (
         <p className="mt-6 text-slate-600">Suppliers could not be loaded.</p>
       )}
-    </main>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
 
-import AppHeader from "@/components/AppHeader";
 import ImportUpload from "@/components/imports/ImportUpload";
 import { ImportStatusBadge } from "@/components/imports/ImportStatusBadge";
 import { getMe, serverGet } from "@/lib/api";
@@ -28,28 +28,22 @@ export default async function ImportPageView() {
   ]);
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <p className="mt-8 text-sm">
-        <Link href="/app/catalogue" className="text-brand hover:underline">
-          ← Catalogue
-        </Link>
-      </p>
-      <h1 className="mt-2 text-2xl font-semibold">Import products</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Add many products at once from a spreadsheet. You see every row checked before anything is saved. Imported products
-        start as drafts and still go through review.
-      </p>
+    <div>
+      <PageHeader
+        back={{ href: "/app/catalogue", label: "Products" }}
+        title="Import products"
+        description="Add many products at once from a spreadsheet. You see every row checked before anything is saved. Imported products start as drafts and still go through review."
+      />
 
-      <section className="mt-6 rounded-lg border border-slate-200 p-5">
-        <h2 className="font-medium">1. Get the template</h2>
+      <section className="card card-body">
+        <h2 className="section-title">1. Get the template</h2>
         <p className="mt-1 text-sm text-slate-600">
           One row per product. Leave a cell blank when a value is not known. Use . for decimals and yes or no for yes/no fields.
         </p>
         <form method="get" action="/api/v1/catalogue/imports/template.csv" className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col text-sm">
-            <span className="text-slate-600">Category</span>
-            <select name="category" className="rounded-md border border-slate-300 px-2 py-1.5" defaultValue="pv_module">
+          <label className="field-label">
+            Category
+            <select name="category" className="input" defaultValue="pv_module">
               {(categories ?? []).map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
@@ -57,47 +51,47 @@ export default async function ImportPageView() {
               ))}
             </select>
           </label>
-          <button type="submit" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">
+          <button type="submit" className="btn btn-secondary">
             Download template (CSV)
           </button>
         </form>
 
-        <h2 className="mt-6 font-medium">2. Upload your file</h2>
+        <h2 className="section-title mt-8">2. Upload your file</h2>
         <ImportUpload />
       </section>
 
       <section className="mt-8">
-        <h2 className="text-lg font-medium">Recent imports</h2>
+        <h2 className="section-title">Recent imports</h2>
         {imports && imports.items.length > 0 ? (
-          <div className="mt-3 overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600">
+          <div className="card mt-3 overflow-x-auto">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th scope="col" className="px-4 py-2 font-medium">File</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Status</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Rows</th>
-                  <th scope="col" className="px-4 py-2 font-medium">Uploaded</th>
+                  <th scope="col">File</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Rows</th>
+                  <th scope="col">Uploaded</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody>
                 {imports.items.map((j) => (
                   <tr key={j.id}>
-                    <td className="px-4 py-2">
-                      <Link href={`/app/catalogue/import/${j.id}`} className="font-medium text-brand hover:underline">
+                    <td>
+                      <Link href={`/app/catalogue/import/${j.id}`} className="link">
                         {j.filename}
                       </Link>
                     </td>
-                    <td className="px-4 py-2">
+                    <td>
                       <ImportStatusBadge status={j.status} />
                     </td>
-                    <td className="px-4 py-2 text-slate-600">
+                    <td className="text-slate-600">
                       {j.status === "published"
                         ? `${j.created_rows} created`
                         : j.status === "failed"
                           ? "—"
                           : `${j.valid_rows} ready, ${j.error_rows} to fix, ${j.duplicate_rows} existing`}
                     </td>
-                    <td className="px-4 py-2 text-slate-600">{when(j.created_at)}</td>
+                    <td className="text-slate-600">{when(j.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -107,6 +101,6 @@ export default async function ImportPageView() {
           <p className="mt-2 text-sm text-slate-600">No imports yet.</p>
         )}
       </section>
-    </main>
+    </div>
   );
 }

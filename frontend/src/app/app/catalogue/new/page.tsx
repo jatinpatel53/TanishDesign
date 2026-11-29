@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
 
-import AppHeader from "@/components/AppHeader";
 import NewProductForm from "@/components/catalogue/NewProductForm";
 import { getMe, serverGet } from "@/lib/api";
 import type { Category, Manufacturer } from "@/lib/catalogue";
@@ -24,20 +23,19 @@ export default async function NewProductPage() {
     : [null, null];
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
-      <AppHeader me={me} />
-      <p className="mt-8 text-sm"><Link href="/app/catalogue" className="text-brand hover:underline">← Catalogue</Link></p>
-      <h1 className="mt-2 text-2xl font-semibold">Add product</h1>
+    <div>
+      <PageHeader
+        back={{ href: "/app/catalogue", label: "Products" }}
+        title="Add product"
+        description="Start with what identifies the product. You fill in the specification on the next screen."
+      />
       {canEdit && categories && manufacturers ? (
         <>
-          <p className="mt-1 text-sm text-slate-500">
-            Start with what identifies the product. You fill in the specification on the next screen.
-          </p>
           <NewProductForm categories={categories} manufacturers={manufacturers} />
         </>
       ) : (
         <p className="mt-6 text-slate-600">Only owners, admins and catalogue editors can add products.</p>
       )}
-    </main>
+    </div>
   );
 }

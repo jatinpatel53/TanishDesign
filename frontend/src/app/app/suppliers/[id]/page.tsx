@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import Icon from "@/components/ui/Icon";
 
-import AppHeader from "@/components/AppHeader";
 import SupplierDetail from "@/components/sourcing/SupplierDetail";
 import { getMe, serverGet } from "@/lib/api";
 import { SOURCING_WRITER_ROLES } from "@/lib/roles";
@@ -24,14 +24,16 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   const offers = await serverGet<OfferPage>(`/sourcing/offers?supplier_id=${id}&limit=200`);
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <p className="mt-8 text-sm"><Link href="/app/suppliers" className="text-brand hover:underline">← Suppliers</Link></p>
+    <div>
+      <Link href="/app/suppliers" className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand">
+        <Icon name="back" className="h-4 w-4" />
+        Suppliers
+      </Link>
       <SupplierDetail
         supplier={supplier}
         offers={offers?.items ?? []}
         canEdit={SOURCING_WRITER_ROLES.has(mine.role) && supplier.scope === "organization"}
       />
-    </main>
+    </div>
   );
 }

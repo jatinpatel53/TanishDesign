@@ -63,7 +63,7 @@ export default function AuditLog({ initial }: { initial: AuditPage }) {
 
   return (
     <div className="mt-6">
-      <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+      <ul className="card divide-y divide-slate-100">
         {items.map((e) => (
           <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
             <div>
@@ -82,7 +82,7 @@ export default function AuditLog({ initial }: { initial: AuditPage }) {
           type="button"
           onClick={more}
           disabled={busy}
-          className="mt-4 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+          className="mt-4 btn btn-secondary"
         >
           {busy ? "Loading…" : "Show older"}
         </button>

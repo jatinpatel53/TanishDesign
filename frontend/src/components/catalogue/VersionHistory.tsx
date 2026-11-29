@@ -8,9 +8,9 @@ type Props = { versions: Version[]; names: Record<string, string> };
 export default function VersionHistory({ versions, names }: Props) {
   const who = (id: string | null) => (id ? names[id] ?? "a former member" : "unknown");
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-semibold">Version history</h2>
-      <ol className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200">
+    <section className="card card-body mt-6">
+      <h2 className="section-title">Version history</h2>
+      <ol className="mt-3 card divide-y divide-slate-100">
         {versions.map((v) => (
           <li key={v.id} className="px-4 py-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">

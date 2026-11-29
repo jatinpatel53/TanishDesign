@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
 
-import AppHeader from "@/components/AppHeader";
 import DatasheetLink from "@/components/catalogue/DatasheetLink";
 import NewVersionButton from "@/components/catalogue/NewVersionButton";
 import ProductIdentity from "@/components/catalogue/ProductIdentity";
@@ -55,23 +54,26 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const involved = open ? [open.created_by, open.last_edited_by, open.submitted_by].includes(me.user.id) : false;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <p className="mt-8 text-sm"><Link href="/app/catalogue" className="text-brand hover:underline">← Catalogue</Link></p>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{productTitle(product)}</h1>
-        {product.scope === "global" && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">Global, read only</span>}
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">
-          {LIFECYCLE_LABEL[product.lifecycle_status] ?? product.lifecycle_status}
-        </span>
-      </div>
-      <p className="mt-1 text-sm text-slate-500">{product.category_name}</p>
+    <div>
+      <PageHeader
+        back={{ href: "/app/catalogue", label: "Products" }}
+        title={productTitle(product)}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {product.category_name}
+            {product.scope === "global" && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">Global, read only</span>}
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+              {LIFECYCLE_LABEL[product.lifecycle_status] ?? product.lifecycle_status}
+            </span>
+          </span>
+        }
+      />
 
       <ProductIdentity product={product} manufacturers={manufacturers ?? []} canEdit={canEdit} locked={locked} />
 
-      <section className="mt-10">
+      <section className="card card-body mt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">
+          <h2 className="section-title">
             Approved specification {current && <span className="text-slate-500">(version {current.version_number})</span>}
           </h2>
           {canEdit && !open && <NewVersionButton productId={product.id} hasApproved={current !== null} />}
@@ -92,13 +94,13 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       </section>
 
       {open && (
-        <section className="mt-10 rounded-lg border border-slate-200 p-5">
+        <section className="card card-body mt-6 border-amber-200">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold">Version {open.version_number}</h2>
+            <h2 className="section-title">Version {open.version_number}</h2>
             <StatusBadge status={open.status} />
           </div>
           {open.review_note && open.status === "draft" && (
-            <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
               Returned by the reviewer: {open.review_note}
             </p>
           )}
@@ -130,6 +132,6 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       <OffersPanel productId={product.id} offers={offers} suppliers={suppliers ?? []} canEdit={canSource} />
 
       <VersionHistory versions={product.versions} names={names} />
-    </main>
+    </div>
   );
 }

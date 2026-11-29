@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import AppHeader from "@/components/AppHeader";
 import ProductList from "@/components/catalogue/ProductList";
+import Icon from "@/components/ui/Icon";
+import PageHeader from "@/components/ui/PageHeader";
 import { getMe, serverGet } from "@/lib/api";
 import type { Category, ProductPage } from "@/lib/catalogue";
 import { CATALOGUE_EDITOR_ROLES } from "@/lib/roles";
@@ -10,7 +11,6 @@ import { CATALOGUE_EDITOR_ROLES } from "@/lib/roles";
 export const dynamic = "force-dynamic";
 
 type Search = { q?: string; category?: string; scope?: string };
-const input = "rounded-md border border-slate-300 px-2 py-1.5";
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Search> }) {
   const me = await getMe();
@@ -37,59 +37,59 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
   const filtered = query.length > 0;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Catalogue</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Your company&apos;s products plus the shared global catalogue. Only approved specifications are used in designs.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={`/api/v1/catalogue/export.csv${exportQuery ? `?${exportQuery}` : ""}`}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50"
-          >
-            Export CSV
-          </a>
-          {canEdit && (
-            <Link href="/app/catalogue/import" className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
-              Import
-            </Link>
-          )}
-          {canEdit && (
-            <Link href="/app/catalogue/new" className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90">
-              Add product
-            </Link>
-          )}
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Products"
+        description="Your company's products plus the shared global catalogue. Only approved specifications are used in designs."
+        actions={
+          <>
+            <a href={`/api/v1/catalogue/export.csv${exportQuery ? `?${exportQuery}` : ""}`} className="btn btn-secondary">
+              <Icon name="download" className="h-4 w-4" />
+              Export CSV
+            </a>
+            {canEdit && (
+              <Link href="/app/catalogue/import" className="btn btn-secondary">
+                <Icon name="upload" className="h-4 w-4" />
+                Import
+              </Link>
+            )}
+            {canEdit && (
+              <Link href="/app/catalogue/new" className="btn btn-primary">
+                <Icon name="plus" className="h-4 w-4" />
+                Add product
+              </Link>
+            )}
+          </>
+        }
+      />
 
-      <form method="get" className="mt-6 flex flex-wrap items-end gap-3" role="search">
-        <label className="flex flex-col text-sm">
-          <span className="text-slate-600">Search</span>
-          <input name="q" defaultValue={sp.q ?? ""} placeholder="Model, maker, part number or SKU" className={`${input} w-72`} />
+      <form method="get" className="card card-body flex flex-wrap items-end gap-3" role="search">
+        <label className="field-label min-w-[16rem] flex-1">
+          Search
+          <span className="relative block">
+            <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 mt-0.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input name="q" defaultValue={sp.q ?? ""} placeholder="Model, maker, part number or SKU" className="input pl-9" />
+          </span>
         </label>
-        <label className="flex flex-col text-sm">
-          <span className="text-slate-600">Category</span>
-          <select name="category" defaultValue={sp.category ?? ""} className={input}>
+        <label className="field-label">
+          Category
+          <select name="category" defaultValue={sp.category ?? ""} className="input">
             <option value="">All categories</option>
             {(categories ?? []).map((c) => (
               <option key={c.code} value={c.code}>{c.name}</option>
             ))}
           </select>
         </label>
-        <label className="flex flex-col text-sm">
-          <span className="text-slate-600">Source</span>
-          <select name="scope" defaultValue={sp.scope ?? ""} className={input}>
+        <label className="field-label">
+          Source
+          <select name="scope" defaultValue={sp.scope ?? ""} className="input">
             <option value="">Ours and global</option>
             <option value="organization">Ours only</option>
             <option value="global">Global only</option>
           </select>
         </label>
-        <button type="submit" className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Apply</button>
-        {filtered && <Link href="/app/catalogue" className="text-sm text-brand hover:underline">Clear</Link>}
+        <button type="submit" className="btn btn-secondary">Apply</button>
+        {filtered && <Link href="/app/catalogue" className="btn btn-ghost">Clear</Link>}
       </form>
 
       {page ? (
@@ -97,6 +97,6 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
       ) : (
         <p className="mt-6 text-slate-600">The catalogue could not be loaded.</p>
       )}
-    </main>
+    </div>
   );
 }

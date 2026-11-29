@@ -14,6 +14,7 @@ from app.auth.router import router as auth_router
 from app.catalogue.router import router as catalogue_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
+from app.dashboard.router import router as dashboard_router
 from app.imports.router import router as imports_router
 from app.sourcing.router import router as sourcing_router
 from app.storage.router import router as files_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(tenancy_router)
     app.include_router(audit_router)
+    app.include_router(dashboard_router)
     app.include_router(files_router)
     app.include_router(catalogue_router)
     app.include_router(imports_router)

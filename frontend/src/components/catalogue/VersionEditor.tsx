@@ -8,7 +8,7 @@ import type { SpecField, Version } from "@/lib/catalogue";
 import { apiPatch, apiPost, describeError } from "@/lib/client";
 import { uploadFile } from "@/lib/upload";
 
-const input = "mt-1 w-full rounded-md border px-2 py-1.5";
+const input = "input";
 
 type Props = { productId: string; version: Version; fields: SpecField[] };
 type Values = Record<string, string>;
@@ -203,7 +203,7 @@ export default function VersionEditor({ productId, version, fields }: Props) {
           ) : (
             <span className="text-slate-500">None attached</span>
           )}
-          <label className="cursor-pointer rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+          <label className="cursor-pointer btn btn-secondary">
             {busy === "upload" ? "Uploading…" : version.datasheet_file_id ? "Replace" : "Upload PDF"}
             <input
               type="file"
@@ -219,7 +219,7 @@ export default function VersionEditor({ productId, version, fields }: Props) {
         </div>
       </div>
 
-      {error && <p role="alert" className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 alert-error">{error}</p>}
       {saved && !error && <p role="status" className="mt-4 text-sm text-emerald-700">Saved.</p>}
 
       <div className="mt-5 flex flex-wrap gap-3">
@@ -227,7 +227,7 @@ export default function VersionEditor({ productId, version, fields }: Props) {
           type="button"
           onClick={onSave}
           disabled={busy !== null || !dirty}
-          className="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+          className="btn btn-secondary"
         >
           {busy === "save" ? "Saving…" : "Save draft"}
         </button>
@@ -235,7 +235,7 @@ export default function VersionEditor({ productId, version, fields }: Props) {
           type="button"
           onClick={onSubmit}
           disabled={busy !== null}
-          className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+          className="btn btn-primary"
         >
           {busy === "submit" ? "Sending…" : "Send for review"}
         </button>

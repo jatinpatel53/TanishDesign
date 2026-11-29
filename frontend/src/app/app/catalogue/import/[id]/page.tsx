@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import PageHeader from "@/components/ui/PageHeader";
 
-import AppHeader from "@/components/AppHeader";
 import ImportReview from "@/components/imports/ImportReview";
 import { getMe, serverGet } from "@/lib/api";
 import type { ImportJob, ImportRowPage } from "@/lib/imports";
@@ -25,15 +24,9 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   const rows = (await serverGet<ImportRowPage>(`/catalogue/imports/${id}/rows?limit=100`)) ?? { items: [], next_after: null };
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <AppHeader me={me} />
-      <p className="mt-8 text-sm">
-        <Link href="/app/catalogue/import" className="text-brand hover:underline">
-          ← Imports
-        </Link>
-      </p>
-      <h1 className="mt-2 break-all text-2xl font-semibold">{job.filename}</h1>
+    <div>
+      <PageHeader back={{ href: "/app/catalogue/import", label: "Imports" }} title={<span className="break-all">{job.filename}</span>} />
       <ImportReview key={`${job.status}-${job.created_rows}`} job={job} initial={rows} />
-    </main>
+    </div>
   );
 }

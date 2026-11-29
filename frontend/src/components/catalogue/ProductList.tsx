@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import StatusBadge from "@/components/catalogue/StatusBadge";
+import EmptyState from "@/components/ui/EmptyState";
 import type { ProductPage } from "@/lib/catalogue";
 import { apiGet, describeError } from "@/lib/client";
 
@@ -30,29 +31,31 @@ export default function ProductList({ initial, query, filtered, canEdit }: Props
 
   if (items.length === 0) {
     return (
-      <p className="mt-6 text-slate-600">
-        {filtered ? "No products match these filters." : canEdit ? "No products yet. Add your first one." : "No products yet."}
-      </p>
+      <div className="mt-6">
+        <EmptyState icon="box" title={filtered ? "No matching products" : "No products yet"}>
+          {filtered ? "Try a different search, category or source." : canEdit ? "Add your first product, or import a spreadsheet of your existing ones." : "Products appear here once your team adds them."}
+        </EmptyState>
+      </div>
     );
   }
 
   return (
     <div className="mt-6">
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-600">
+      <div className="card overflow-x-auto">
+        <table className="data-table">
+          <thead>
             <tr>
-              <th scope="col" className="px-4 py-2 font-medium">Product</th>
-              <th scope="col" className="px-4 py-2 font-medium">Category</th>
-              <th scope="col" className="px-4 py-2 font-medium">Part number</th>
-              <th scope="col" className="px-4 py-2 font-medium">Specification</th>
+              <th scope="col">Product</th>
+              <th scope="col">Category</th>
+              <th scope="col">Part number</th>
+              <th scope="col">Specification</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
+          <tbody>
             {items.map((p) => (
               <tr key={p.id}>
-                <td className="px-4 py-2">
-                  <Link href={`/app/catalogue/${p.id}`} className="font-medium text-brand hover:underline">
+                <td>
+                  <Link href={`/app/catalogue/${p.id}`} className="link">
                     {p.model}
                   </Link>
                   <p className="text-slate-500">
@@ -60,9 +63,9 @@ export default function ProductList({ initial, query, filtered, canEdit }: Props
                     {p.scope === "global" && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800">Global</span>}
                   </p>
                 </td>
-                <td className="px-4 py-2">{p.category_name}</td>
-                <td className="px-4 py-2 font-mono text-xs">{p.mpn ?? p.sku ?? "—"}</td>
-                <td className="space-x-1 px-4 py-2">
+                <td>{p.category_name}</td>
+                <td className="font-mono text-xs">{p.mpn ?? p.sku ?? "—"}</td>
+                <td className="space-x-1">
                   {p.current_version && <StatusBadge status="approved" prefix={`v${p.current_version.version_number}`} />}
                   {p.open_version && <StatusBadge status={p.open_version.status} prefix={`v${p.open_version.version_number}`} />}
                 </td>
@@ -77,7 +80,7 @@ export default function ProductList({ initial, query, filtered, canEdit }: Props
           type="button"
           onClick={more}
           disabled={busy}
-          className="mt-4 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+          className="mt-4 btn btn-secondary"
         >
           {busy ? "Loading…" : "Show more"}
         </button>

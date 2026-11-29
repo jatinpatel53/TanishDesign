@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import AuthLayout from "@/components/ui/AuthLayout";
 import { apiGet, apiPost, describeError } from "@/lib/client";
 import { ROLE_LABEL } from "@/lib/roles";
 
@@ -11,8 +12,7 @@ type Preview = { organization_name: string; email: string; role: string; status:
 type MeLite = { user: { email: string } };
 
 const STORE = "tsdc_invite_token";
-const input =
-  "mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30";
+const input = "input";
 
 export default function InviteAccept() {
   const router = useRouter();
@@ -63,24 +63,23 @@ export default function InviteAccept() {
   const sameEmail = me && preview && me.user.email.toLowerCase() === preview.email.toLowerCase();
 
   return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="text-2xl font-semibold text-brand">Join an organization</h1>
-      {error && <p role="alert" className="mt-6 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {!preview && !error && <p className="mt-6 text-slate-600">Checking your invitation…</p>}
+    <AuthLayout title="Join your team" subtitle="Accept your invitation to start working together.">
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      {!preview && !error && <p className="text-slate-600">Checking your invitation…</p>}
 
       {preview && (
-        <div className="mt-6 space-y-4">
+        <div className="space-y-4">
           <p>
             You are invited to <strong>{preview.organization_name}</strong> as{" "}
             <strong>{ROLE_LABEL[preview.role] ?? preview.role}</strong>, using <strong>{preview.email}</strong>.
           </p>
 
           {preview.status !== "pending" ? (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               This invitation is {preview.status}. Ask the person who invited you for a new link.
             </p>
           ) : sameEmail ? (
-            <button type="button" disabled={busy} onClick={() => accept()} className="rounded-md bg-brand px-4 py-2 font-medium text-white disabled:opacity-60">
+            <button type="button" disabled={busy} onClick={() => accept()} className="btn btn-primary">
               Accept invitation
             </button>
           ) : me ? (
@@ -99,7 +98,7 @@ export default function InviteAccept() {
                   setBusy(false);
                   router.refresh();
                 }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50 disabled:opacity-60"
+                className="btn btn-secondary"
               >
                 Sign out of {me.user.email}
               </button>
@@ -107,7 +106,7 @@ export default function InviteAccept() {
           ) : preview.account_exists ? (
             <p className="text-sm text-slate-700">
               You already have an account.{" "}
-              <Link className="text-brand underline" href="/login?next=/invite">Sign in</Link> to accept.
+              <Link className="link" href="/login?next=/invite">Sign in</Link> to accept.
             </p>
           ) : (
             <form
@@ -117,22 +116,22 @@ export default function InviteAccept() {
                 accept(Object.fromEntries(new FormData(e.currentTarget).entries()));
               }}
             >
-              <label className="block text-sm font-medium">
+              <label className="field-label">
                 Your name
                 <input name="full_name" required autoComplete="name" className={input} />
               </label>
-              <label className="block text-sm font-medium">
+              <label className="field-label">
                 Choose a password
                 <input name="password" type="password" required minLength={12} autoComplete="new-password" className={input} />
-                <span className="mt-1 block text-xs text-slate-500">At least 12 characters.</span>
+                <span className="hint block">At least 12 characters.</span>
               </label>
-              <button type="submit" disabled={busy} className="w-full rounded-md bg-brand px-4 py-2 font-medium text-white disabled:opacity-60">
+              <button type="submit" disabled={busy} className="btn btn-primary w-full">
                 Create account and join
               </button>
             </form>
           )}
         </div>
       )}
-    </main>
+    </AuthLayout>
   );
 }

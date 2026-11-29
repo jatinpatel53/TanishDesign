@@ -25,7 +25,7 @@ export default function NewVersionButton({ productId, hasApproved }: { productId
         type="button"
         onClick={start}
         disabled={busy}
-        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+        className="btn btn-secondary"
         title={hasApproved ? "Copies the approved specification into a new draft" : undefined}
       >
         {busy ? "Starting…" : "Start a new version"}

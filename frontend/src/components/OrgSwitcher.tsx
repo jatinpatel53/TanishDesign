@@ -16,7 +16,7 @@ export default function OrgSwitcher({ orgs, active }: { orgs: Org[]; active: str
     <label className="text-sm text-slate-600">
       <span className="sr-only">Organization</span>
       <select
-        className="rounded-md border border-slate-300 px-2 py-1"
+        className="max-w-[12rem] rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm shadow-sm"
         value={active ?? ""}
         disabled={busy}
         onChange={async (e) => {

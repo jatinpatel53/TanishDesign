@@ -23,10 +23,16 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | 2.3 | Catalogue UI: list and filter, product detail, edit draft, version history, approval queue, datasheet upload | **Done** |
 | 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | **Done** |
 | 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish; CSV export with formula-injection protection; stale upload cleanup (`tsdc-cleanup` Cloud Run Job). Imports run inside the request (20 MB / 5,000 rows); moving very large files to a Cloud Run Job waits for the Cloud Tasks dispatcher (Phase 5) | **Done** |
-| ✅ | **Check-in: Gate B** | Next |
+| ✅ | **Check-in: Gate B** | Deferred: the owner reviews everything at the end |
 
 ## Phase 3 — Customers, sites, projects
-CRUD, project wizard (grid-tied), immutable released revisions, autosave. **Check-in.**
+| Step | Scope | Status |
+|---|---|---|
+| 3.0 | Professional redesign: design tokens and shared components (buttons, cards, tables, alerts), sidebar app shell with mobile drawer, landing page, dashboard with live counts (`GET /organization/summary`) and a role-aware setup checklist, split-screen sign-in pages, friendly 404 and error pages | **Done** |
+| 3.1 | Customers and contacts: API, list/search, detail, forms, audit | Next |
+| 3.2 | Sites: address, location, roof and grid connection details | Planned |
+| 3.3 | Projects: wizard (grid-tied), status, revisions with release lock, autosave | Planned |
+| ✅ | **Check-in** (owner reviews at the end) | |
 
 ## Phase 4 — 2D design studio (Gate C)
 Konva editor, geometry library with tests, layout persistence. **Check-in: Gate C.**

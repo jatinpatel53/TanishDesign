@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 
+import Icon from "@/components/ui/Icon";
 import { apiPost } from "@/lib/client";
 
 export default function LogoutButton() {
@@ -14,9 +15,11 @@ export default function LogoutButton() {
         router.push("/login");
         router.refresh();
       }}
-      className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+      className="btn btn-ghost"
+      title="Sign out"
     >
-      Sign out
+      <Icon name="logout" className="h-[18px] w-[18px]" />
+      <span className="hidden md:inline">Sign out</span>
     </button>
   );
 }
