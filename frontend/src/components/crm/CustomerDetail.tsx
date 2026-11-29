@@ -5,10 +5,11 @@ import { useState } from "react";
 import ContactsPanel from "@/components/crm/ContactsPanel";
 import CustomerForm from "@/components/crm/CustomerForm";
 import CustomerTypeBadge from "@/components/crm/CustomerTypeBadge";
+import SitesPanel from "@/components/crm/SitesPanel";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiCall, describeError } from "@/lib/client";
-import type { Customer } from "@/lib/crm";
+import type { Customer, Site } from "@/lib/crm";
 
 function Row({ icon, label, children }: { icon: IconName; label: string; children: React.ReactNode }) {
   return (
@@ -24,7 +25,7 @@ function Row({ icon, label, children }: { icon: IconName; label: string; childre
 
 const none = <span className="text-slate-400">Not added</span>;
 
-export default function CustomerDetail({ initial, canEdit }: { initial: Customer; canEdit: boolean }) {
+export default function CustomerDetail({ initial, sites, canEdit }: { initial: Customer; sites: Site[] | null; canEdit: boolean }) {
   const [c, setC] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -111,19 +112,7 @@ export default function CustomerDetail({ initial, canEdit }: { initial: Customer
           </section>
           <div className="space-y-6 lg:col-span-2">
             <ContactsPanel customerId={c.id} initial={c.contacts} canEdit={canEdit && !archived} />
-            <section className="card card-body">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sun-soft text-amber-700">
-                  <Icon name="sun" className="h-5 w-5" />
-                </span>
-                <div>
-                  <h2 className="section-title">Sites and projects</h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Installation sites and solar projects for this customer will appear here.
-                  </p>
-                </div>
-              </div>
-            </section>
+            <SitesPanel customerId={c.id} sites={sites} canAdd={canEdit && !archived} />
           </div>
         </div>
       )}

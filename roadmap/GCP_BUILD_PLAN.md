@@ -30,8 +30,8 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 |---|---|---|
 | 3.0 | Professional redesign: design tokens and shared components (buttons, cards, tables, alerts), sidebar app shell with mobile drawer, landing page, dashboard with live counts (`GET /organization/summary`) and a role-aware setup checklist, split-screen sign-in pages, friendly 404 and error pages | **Done** |
 | 3.1 | Customers and contacts: migration 0007 (customer type, GSTIN, billing address, notes, archive; `customer_contacts` with one main contact), API with search, paging, duplicate warning (email or GSTIN), CSV export, audit without personal data; list, add, detail and contacts screens; dashboard count | **Done** |
-| 3.2 | Sites: address, location, roof and grid connection details | Next |
-| 3.3 | Projects: wizard (grid-tied), status, revisions with release lock, autosave | Planned |
+| 3.2 | Sites: migration 0008 (roof type, usable area, height, LT/HT, phase, consumer number, tariff, monthly use, notes, archive; latitude and longitude together or not at all), API with search across sites and customers, exact decimals as strings; add/edit site with "use my location" and paste-from-map, site page with a clearly labelled rough size guide, Sites list | **Done** |
+| 3.3 | Projects: wizard (grid-tied), status, revisions with release lock, autosave | Next |
 | ✅ | **Check-in** (owner reviews at the end) | |
 
 ## Phase 4 — 2D design studio (Gate C)

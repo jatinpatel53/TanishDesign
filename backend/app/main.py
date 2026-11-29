@@ -15,6 +15,7 @@ from app.catalogue.router import router as catalogue_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
 from app.crm.customers import router as customers_router
+from app.crm.sites import router as sites_router
 from app.dashboard.router import router as dashboard_router
 from app.imports.router import router as imports_router
 from app.sourcing.router import router as sourcing_router
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(imports_router)
     app.include_router(sourcing_router)
     app.include_router(customers_router)
+    app.include_router(sites_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

@@ -411,6 +411,22 @@ def main() -> int:
         check("other tenant cannot see our customer", st == 404, st)
         st, html = owner.call("GET", f"/app/customers/{cust['id']}")
         check("customer page shows contact", st == 200 and "Smoke Contact" in str(html), st)
+        st, site = owner.call(
+            "POST",
+            f"/api/v1/customers/{cust['id']}/sites",
+            {"name": "Smoke Rooftop", "latitude": "18.5204", "longitude": "73.8567",
+             "roof_area_m2": "85", "sanctioned_load_kw": "7.5"},
+        )
+        check(
+            "create site with exact decimals",
+            st == 201 and isinstance(site, dict) and site.get("sanctioned_load_kw") == "7.5",
+            site,
+        )
+        if isinstance(site, dict) and "id" in site:
+            st, _ = other.call("GET", f"/api/v1/sites/{site['id']}")
+            check("other tenant cannot see our site", st == 404, st)
+            st, html = owner.call("GET", f"/app/sites/{site['id']}")
+            check("site page shows rough size", st == 200 and "8.5 kWp" in str(html), st)
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
     check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
     st, text = other.call("GET", "/api/v1/customers/export.csv")

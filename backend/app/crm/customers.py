@@ -4,9 +4,6 @@ Customers are always private to one organization. They are archived, never delet
 sites, projects and documents will point at them. Writers are owner, admin, sales and engineer;
 every member can read. Audit events name the fields that changed, never personal data."""
 
-import base64
-import binascii
-import json
 import uuid
 from typing import Annotated
 
@@ -18,6 +15,7 @@ from app.api.errors import AppError
 from app.audit import record
 from app.auth.deps import DbDep
 from app.catalogue.visibility import like_pattern
+from app.crm.paging import name_cursor, read_name_cursor
 from app.crm.schemas import (
     ContactIn,
     ContactOut,
@@ -66,21 +64,7 @@ def _audit(db: Session, tenant: TenantContext, action: str, rid: uuid.UUID, **me
     )
 
 
-def _cursor(name: str, cid: uuid.UUID) -> str:
-    raw = json.dumps([name.lower(), str(cid)]).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _uncursor(cursor: str) -> tuple[str, uuid.UUID]:
-    try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-        name, cid = json.loads(raw)
-        return str(name), uuid.UUID(cid)
-    except (binascii.Error, ValueError, TypeError) as exc:
-        raise AppError(422, "invalid_cursor", "The cursor is not valid") from exc
-
-
-def _get(db: Session, tenant: TenantContext, cid: uuid.UUID) -> Customer:
+def get_customer_row(db: Session, tenant: TenantContext, cid: uuid.UUID) -> Customer:
     c = db.scalar(
         select(Customer).where(
             Customer.id == cid, Customer.organization_id == tenant.organization_id
@@ -226,7 +210,7 @@ def list_customers(
     )
     stmt = _search(stmt, q, state)
     if cursor:
-        name, cid = _uncursor(cursor)
+        name, cid = read_name_cursor(cursor)
         key = func.lower(Customer.name)
         stmt = stmt.where(or_(key > name, and_(key == name, Customer.id > cid)))
     rows = db.execute(stmt.order_by(func.lower(Customer.name), Customer.id).limit(limit + 1)).all()
@@ -245,7 +229,7 @@ def list_customers(
         )
         for c, pc in rows[:limit]
     ]
-    nxt = _cursor(rows[limit - 1][0].name, rows[limit - 1][0].id) if len(rows) > limit else None
+    nxt = name_cursor(rows[limit - 1][0].name, rows[limit - 1][0].id) if len(rows) > limit else None
     return CustomerPageOut(items=items, next_cursor=nxt)
 
 
@@ -365,7 +349,7 @@ def export_customers(
 
 @router.get("/{customer_id}")
 def get_customer(customer_id: uuid.UUID, tenant: TenantDep, db: DbDep) -> CustomerOut:
-    return _out(db, _get(db, tenant, customer_id))
+    return _out(db, get_customer_row(db, tenant, customer_id))
 
 
 @router.patch("/{customer_id}")
@@ -376,7 +360,7 @@ def update_customer(
     db: DbDep,
     force: bool = False,
 ) -> CustomerOut:
-    c = _get(db, tenant, customer_id)
+    c = get_customer_row(db, tenant, customer_id)
     changed = body.model_fields_set
     if "name" in changed:
         if not (body.name or "").strip():
@@ -424,7 +408,7 @@ def _get_contact(db: Session, c: Customer, contact_id: uuid.UUID) -> CustomerCon
 def add_contact(
     customer_id: uuid.UUID, body: ContactIn, tenant: WriterDep, db: DbDep
 ) -> ContactOut:
-    c = _get(db, tenant, customer_id)
+    c = get_customer_row(db, tenant, customer_id)
     has_primary = db.scalar(
         select(CustomerContact.id).where(
             CustomerContact.customer_id == c.id, CustomerContact.is_primary.is_(True)
@@ -458,7 +442,7 @@ def update_contact(
     tenant: WriterDep,
     db: DbDep,
 ) -> ContactOut:
-    c = _get(db, tenant, customer_id)
+    c = get_customer_row(db, tenant, customer_id)
     k = _get_contact(db, c, contact_id)
     changed = body.model_fields_set
     if "name" in changed:
@@ -489,7 +473,7 @@ def update_contact(
 def delete_contact(
     customer_id: uuid.UUID, contact_id: uuid.UUID, tenant: WriterDep, db: DbDep
 ) -> Response:
-    c = _get(db, tenant, customer_id)
+    c = get_customer_row(db, tenant, customer_id)
     k = _get_contact(db, c, contact_id)
     was_primary = k.is_primary
     db.delete(k)

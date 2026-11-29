@@ -155,7 +155,7 @@
 ## Organization summary (Phase 3.0)
 `GET /api/v1/organization/summary` (any member) returns counts for the dashboard: `members`, `products`,
 `approved_products`, `versions_in_review`, `suppliers`, `current_prices`, `imports_waiting`,
-`customers` (active). Counts are for the active
+`customers` and `sites` (active). Counts are for the active
 organization only and never include another tenant's data.
 
 ## Customers and contacts (Phase 3.1)
@@ -172,3 +172,15 @@ organization only and never include another tenant's data.
 - `GET /api/v1/customers/export.csv` (not viewers) is audited as `customers.exported`.
 - Writers: owner, admin, sales, engineer. Every member can read. Audit metadata names changed fields only, never
   emails or phone numbers.
+
+## Sites (Phase 3.2)
+- `GET /api/v1/sites?q=&customer_id=&state=&limit=&cursor=` lists sites A to Z with `customer_name`. `q` matches
+  site name, city, address, PIN code, consumer number and customer name.
+- `POST /api/v1/customers/{id}/sites` creates a site (409 `customer_archived` if the customer is archived).
+  `GET/PATCH /api/v1/sites/{id}`; sites are archived, never deleted.
+- Decimal fields (`latitude`, `longitude`, `sanctioned_load_kw`, `monthly_consumption_kwh`, `roof_area_m2`,
+  `building_height_m`) are accepted as numbers or strings, rounded half-up to the column's places (6 for
+  coordinates, 3 for kW and kWh, 2 for metres), and returned as exact strings. Unknown values are `null`, never 0.
+- Latitude and longitude must be given together (422 `invalid_location`). `timezone` defaults to Asia/Kolkata.
+- `grid_connection_type` is `lt` or `ht`; `supply_phase` is `single` or `three`; `roof_type` is one of rcc_flat,
+  metal_sheet, tiled, asbestos, ground, carport, other.

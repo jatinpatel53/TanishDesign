@@ -18,6 +18,7 @@ type Summary = {
   current_prices: number;
   imports_waiting: number;
   customers: number;
+  sites: number;
 };
 
 function greeting(): string {
@@ -121,7 +122,7 @@ export default async function Dashboard() {
 
       {s && (
         <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <StatCard label="Customers" value={s.customers} icon="building" href="/app/customers" />
+          <StatCard label="Customers" value={s.customers} icon="building" href="/app/customers" hint={`${s.sites} sites`} />
           <StatCard label="Products" value={s.products} icon="box" href="/app/catalogue?scope=organization" hint={`${s.approved_products} approved`} />
           <StatCard
             label="Waiting for review"

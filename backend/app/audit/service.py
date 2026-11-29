@@ -53,6 +53,9 @@ ACTIONS: frozenset[str] = frozenset(
         "customer.contact_updated",
         "customer.contact_removed",
         "customers.exported",
+        "site.created",
+        "site.updated",
+        "site.archived",
     }
 )
 

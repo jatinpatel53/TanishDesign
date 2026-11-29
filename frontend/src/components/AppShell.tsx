@@ -19,7 +19,10 @@ function navFor(role: string | null): Group[] {
   if (CATALOGUE_EDITOR_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/import", label: "Import", icon: "upload" });
   if (CATALOGUE_APPROVER_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/review", label: "Review queue", icon: "check" });
   catalogue.push({ href: "/app/suppliers", label: "Suppliers", icon: "truck" });
-  const sales: Item[] = [{ href: "/app/customers", label: "Customers", icon: "building" }];
+  const sales: Item[] = [
+    { href: "/app/customers", label: "Customers", icon: "building" },
+    { href: "/app/sites", label: "Sites", icon: "map" },
+  ];
   const org: Item[] = [{ href: "/app/members", label: "Team", icon: "users" }];
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/audit", label: "Activity log", icon: "activity" });
   return [

@@ -11,6 +11,7 @@ from app.db.models import (
     ImportJob,
     Membership,
     Product,
+    Site,
     SpecVersion,
     Supplier,
     SupplierOffer,
@@ -29,6 +30,7 @@ class SummaryOut(BaseModel):
     current_prices: int
     imports_waiting: int
     customers: int
+    sites: int
 
 
 @router.get("/summary")
@@ -82,5 +84,10 @@ def summary(tenant: TenantDep, db: DbDep) -> SummaryOut:
             select(func.count())
             .select_from(Customer)
             .where(Customer.organization_id == org, Customer.status == "active")
+        ),
+        sites=count(
+            select(func.count())
+            .select_from(Site)
+            .where(Site.organization_id == org, Site.status == "active")
         ),
     )
