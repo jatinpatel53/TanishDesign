@@ -204,3 +204,17 @@ organization only and never include another tenant's data.
 - The estimate (annual, monthly and 25-year generation, savings, capex, payback, inverter size, roof needed,
   share of monthly use) is a first guide only; the Phase 5 engine replaces it before proposals are issued.
 - Autosaves are not audited one by one; creation, status changes and every workflow step are.
+
+## Roof layout (Phase 4.1)
+- `GET /api/v1/projects/{id}/revisions/{n}/design` returns `{project_id, revision_number, lock_version, editable,
+  design, analysis}`. A revision saved before Phase 4 returns an empty design.
+- `PUT` the same path with `{lock_version, design}` (writers only, drafts only). It shares `lock_version` with
+  the assumptions autosave: a stale version gets 409 `revision_conflict`, a non-draft 409 `revision_locked`.
+  A `module.product_id` the tenant cannot see gets 422 `unknown_product`.
+- The design document and its rules are described in ADR-0002. Structural problems (fewer than three
+  vertices, unknown fields, duplicate ids, numbers out of range) are 422; rule breaks are saved and listed in
+  `analysis.issues` (`outside_roof`, `in_setback`, `on_obstacle`, `near_obstacle`, `modules_overlap`,
+  `roof_outline_invalid`, `obstacle_outline_invalid`, `obstacle_outside_roof`, `setback_missing`,
+  `module_missing`), at most 200 listed, with the full count in `issue_count`.
+- When modules are placed and the module power is known, saving sets the revision's `capacity_kwp`.
+- Sending a revision for review fails with 422 `design_has_issues` while any issue remains.

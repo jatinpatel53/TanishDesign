@@ -40,6 +40,8 @@ from app.crm.project_schemas import (
 )
 from app.crm.sites import get_site_row
 from app.db.models import Customer, Organization, Project, ProjectRevision, Site, User
+from app.design.analysis import analyse
+from app.design.schemas import DesignIn
 from app.tenancy.context import TenantContext, TenantDep, require_role
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
@@ -404,6 +406,15 @@ def submit_revision(
     p, r = _transition(db, tenant, project_id, number, expect="draft", action="submitted")
     if r.assumptions.get("capacity_kwp") is None:
         raise AppError(422, "capacity_required", "Set the system capacity before review")
+    if r.design_data:
+        found = analyse(DesignIn.model_validate(r.design_data)).issue_count
+        if found:
+            raise AppError(
+                422,
+                "design_has_issues",
+                f"Fix the {found} layout issue{'s' if found != 1 else ''} before review",
+                details={"issue_count": found},
+            )
     r.status = "engineering_review"
     r.submitted_at = now()
     r.lock_version += 1

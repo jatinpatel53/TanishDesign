@@ -35,7 +35,12 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | ✅ | **Check-in** (owner reviews at the end) | |
 
 ## Phase 4 — 2D design studio (Gate C)
-Konva editor, geometry library with tests, layout persistence. **Check-in: Gate C.**
+| Step | Scope | Status |
+|---|---|---|
+| 4.1 | Geometry library (Python authority plus TypeScript twin, one shared test file), design document in each revision (ADR-0002), save/load API with locking, rule checks returned as issues, layout issues block review, capacity from the layout | **Done** |
+| 4.2 | Design studio screen (SVG editor: draw roofs and obstacles, auto-fill, select and delete, zoom, pan, snapping, dimensions, undo/redo, autosave) | Next |
+| 4.3 | Module from the catalogue, live count and kWp, layout drawing export | |
+| ✅ | **Check-in: Gate C** (owner reviews at the end) | |
 
 ## Phase 5 — Engineering engine (Gate D)
 Standalone `engine/` Python package (no FastAPI/DB/GCP imports); single runs synchronous in the API, batch runs as

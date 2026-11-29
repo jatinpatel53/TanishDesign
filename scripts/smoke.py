@@ -444,6 +444,36 @@ def main() -> int:
             if isinstance(proj, dict) and "id" in proj:
                 st, _ = other.call("GET", f"/api/v1/projects/{proj['id']}")
                 check("other tenant cannot see our project", st == 404, st)
+                # Roof layout (Phase 4.1): saved with the revision, checked by the server.
+                st, des = owner.call(
+                    "PUT",
+                    f"/api/v1/projects/{proj['id']}/revisions/1/design",
+                    {
+                        "lock_version": proj["current_revision"]["lock_version"],
+                        "design": {
+                            "module": {"length_m": 2.278, "width_m": 1.134, "power_w": 550},
+                            "roofs": [
+                                {
+                                    "id": "r1",
+                                    "name": "Main roof",
+                                    "outline": [[0, 0], [10, 0], [10, 6], [0, 6]],
+                                    "setback_m": 0.5,
+                                    "modules": [[1, 1], [2.2, 1]],
+                                }
+                            ],
+                        },
+                    },
+                )
+                check(
+                    "save roof layout",
+                    st == 200
+                    and isinstance(des, dict)
+                    and des["analysis"]["capacity_kwp"] == 1.1
+                    and des["analysis"]["issues"] == [],
+                    des,
+                )
+                st, _ = other.call("GET", f"/api/v1/projects/{proj['id']}/revisions/1/design")
+                check("other tenant cannot see our layout", st == 404, st)
                 st, rev = owner.call(
                     "POST", f"/api/v1/projects/{proj['id']}/revisions/1/submit"
                 )
@@ -458,7 +488,7 @@ def main() -> int:
                 st, html = owner.call("GET", f"/app/projects/{proj['id']}")
                 check(
                     "project page shows estimate",
-                    st == 200 and "7,095 kWh" in str(html) and "PRJ-" in str(html),
+                    st == 200 and "1,561 kWh" in str(html) and "PRJ-" in str(html),
                     st,
                 )
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
