@@ -427,6 +427,40 @@ def main() -> int:
             check("other tenant cannot see our site", st == 404, st)
             st, html = owner.call("GET", f"/app/sites/{site['id']}")
             check("site page shows rough size", st == 200 and "8.5 kWp" in str(html), st)
+            # Projects (Phase 3.3).
+            st, proj = owner.call(
+                "POST",
+                "/api/v1/projects",
+                {"site_id": site["id"], "assumptions": {"capacity_kwp": "5",
+                                                         "tariff_per_kwh": "8"}},
+            )
+            check(
+                "create project with estimate",
+                st == 201
+                and isinstance(proj, dict)
+                and proj["current_revision"]["estimate"]["annual_generation_kwh"] == "7095",
+                proj,
+            )
+            if isinstance(proj, dict) and "id" in proj:
+                st, _ = other.call("GET", f"/api/v1/projects/{proj['id']}")
+                check("other tenant cannot see our project", st == 404, st)
+                st, rev = owner.call(
+                    "POST", f"/api/v1/projects/{proj['id']}/revisions/1/submit"
+                )
+                st2, rev = owner.call(
+                    "POST", f"/api/v1/projects/{proj['id']}/revisions/1/release", {}
+                )
+                check(
+                    "submit and release revision",
+                    st == 200 and st2 == 200 and rev.get("status") == "released",
+                    rev,
+                )
+                st, html = owner.call("GET", f"/app/projects/{proj['id']}")
+                check(
+                    "project page shows estimate",
+                    st == 200 and "7,095 kWh" in str(html) and "PRJ-" in str(html),
+                    st,
+                )
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
     check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
     st, text = other.call("GET", "/api/v1/customers/export.csv")
@@ -442,6 +476,8 @@ def main() -> int:
         "/app/audit",
         "/app/catalogue/import",
         "/app/customers/new",
+        "/app/projects",
+        "/app/projects/new",
         "/invite",
         "/login",
     ):

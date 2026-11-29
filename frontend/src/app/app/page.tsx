@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
+import ProjectStatusBadge from "@/components/projects/ProjectStatusBadge";
 import { getMe, serverGet } from "@/lib/api";
+import { fmtDecimal } from "@/lib/crm";
+import { type ProjectPage, SYSTEM_TYPE_LABEL } from "@/lib/projects";
 import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, CRM_WRITER_ROLES, MANAGER_ROLES, ROLE_LABEL, SOURCING_WRITER_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +22,9 @@ type Summary = {
   imports_waiting: number;
   customers: number;
   sites: number;
+  projects: number;
+  pipeline_kwp: string;
+  revisions_in_review: number;
 };
 
 function greeting(): string {
@@ -44,7 +50,10 @@ export default async function Dashboard() {
     );
   }
 
-  const s = await serverGet<Summary>("/organization/summary");
+  const [s, recent] = await Promise.all([
+    serverGet<Summary>("/organization/summary"),
+    serverGet<ProjectPage>("/projects?state=all&limit=5"),
+  ]);
   const role = mine.role;
   const steps: Step[] = [
     ...(CRM_WRITER_ROLES.has(role)
@@ -56,6 +65,14 @@ export default async function Dashboard() {
             href: "/app/customers/new",
             cta: "Add a customer",
             icon: "building" as IconName,
+          },
+          {
+            done: (s?.projects ?? 0) > 0 || (recent?.items.length ?? 0) > 0,
+            title: "Start your first project",
+            text: "Pick a customer site, choose the system type and get a first savings estimate.",
+            href: "/app/projects/new",
+            cta: "Start a project",
+            icon: "sun" as IconName,
           },
         ]
       : []),
@@ -105,10 +122,16 @@ export default async function Dashboard() {
         description={`${mine.organization_name} · ${ROLE_LABEL[role] ?? role}`}
         actions={
           CRM_WRITER_ROLES.has(role) ? (
-            <Link href="/app/customers/new" className="btn btn-primary">
-              <Icon name="plus" className="h-4 w-4" />
-              Add customer
-            </Link>
+            <>
+              <Link href="/app/customers/new" className="btn btn-secondary">
+                <Icon name="building" className="h-4 w-4" />
+                Add customer
+              </Link>
+              <Link href="/app/projects/new" className="btn btn-primary">
+                <Icon name="plus" className="h-4 w-4" />
+                Start project
+              </Link>
+            </>
           ) : (
             CATALOGUE_EDITOR_ROLES.has(role) && (
               <Link href="/app/catalogue/new" className="btn btn-primary">
@@ -121,18 +144,32 @@ export default async function Dashboard() {
       />
 
       {s && (
-        <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <StatCard label="Customers" value={s.customers} icon="building" href="/app/customers" hint={`${s.sites} sites`} />
+        <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard
+            label="Open projects"
+            value={s.projects}
+            icon="sun"
+            tone="sun"
+            href="/app/projects"
+            hint={`${fmtDecimal(s.pipeline_kwp)} kWp in the pipeline`}
+          />
+          <StatCard
+            label="Designs in engineering review"
+            value={s.revisions_in_review}
+            icon="shield"
+            tone={s.revisions_in_review > 0 ? "sun" : "slate"}
+            href="/app/projects"
+          />
+          <StatCard label="Customers" value={s.customers} icon="building" href="/app/customers" hint={s.sites === 1 ? "1 site" : `${s.sites} sites`} />
           <StatCard label="Products" value={s.products} icon="box" href="/app/catalogue?scope=organization" hint={`${s.approved_products} approved`} />
           <StatCard
-            label="Waiting for review"
+            label="Products waiting for review"
             value={s.versions_in_review}
             icon="check"
             tone={s.versions_in_review > 0 ? "sun" : "slate"}
             href={CATALOGUE_APPROVER_ROLES.has(role) ? "/app/catalogue/review" : undefined}
           />
           <StatCard label="Suppliers" value={s.suppliers} icon="truck" href="/app/suppliers" hint={`${s.current_prices} current prices`} />
-          <StatCard label="Team members" value={s.members} icon="users" href="/app/members" tone="slate" />
         </section>
       )}
 
@@ -169,12 +206,38 @@ export default async function Dashboard() {
         </section>
       )}
 
+      {recent && recent.items.length > 0 && (
+        <section className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+            <h2 className="section-title">Recent projects</h2>
+            <Link href="/app/projects?state=all" className="link text-sm">See all</Link>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {recent.items.map((p) => (
+              <li key={p.id}>
+                <Link href={`/app/projects/${p.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3 hover:bg-slate-50">
+                  <span className="w-20 font-mono text-xs text-slate-500">{p.code}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-slate-900">{p.name}</span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {p.customer_name} · {SYSTEM_TYPE_LABEL[p.system_type]}
+                    </span>
+                  </span>
+                  <span className="w-24 text-right text-sm tabular-nums text-slate-700">{p.capacity_kwp ? `${fmtDecimal(p.capacity_kwp)} kWp` : "Size not set"}</span>
+                  <ProjectStatusBadge status={p.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[
+          { icon: "sun" as IconName, title: "Projects", text: "Follow every proposal from first estimate to released design.", href: "/app/projects" },
           { icon: "building" as IconName, title: "Customers", text: "Find a customer and the right person to call.", href: "/app/customers" },
           { icon: "box" as IconName, title: "Product catalogue", text: "Search approved specifications and datasheets.", href: "/app/catalogue" },
           { icon: "truck" as IconName, title: "Suppliers and prices", text: "Compare current supplier prices by region.", href: "/app/suppliers" },
-          { icon: "users" as IconName, title: "Team and roles", text: "See who has access and what they can do.", href: "/app/members" },
         ].map((c) => (
           <Link key={c.title} href={c.href} className="card card-body group transition-shadow hover:shadow-md">
             <Icon name={c.icon} className="h-6 w-6 text-brand" />

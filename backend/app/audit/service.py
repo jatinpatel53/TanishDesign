@@ -56,6 +56,13 @@ ACTIONS: frozenset[str] = frozenset(
         "site.created",
         "site.updated",
         "site.archived",
+        "project.created",
+        "project.updated",
+        "project.status_changed",
+        "project.revision_created",
+        "project.revision_submitted",
+        "project.revision_returned",
+        "project.revision_released",
     }
 )
 

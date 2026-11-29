@@ -65,7 +65,8 @@ def clean_db(migrated_db: str) -> Iterator[str]:
         c.execute(
             text(
                 "TRUNCATE login_attempts, sessions, memberships, invitations, "
-                "organization_branding, sites, customer_contacts, customers, "
+                "organization_branding, project_revisions, projects, sites, "
+                "customer_contacts, customers, "
                 "catalogue_import_rows, catalogue_import_jobs, "
                 "supplier_offers, suppliers, "
                 "product_specification_versions, products, manufacturers, stored_files, "

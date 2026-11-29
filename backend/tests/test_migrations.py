@@ -29,7 +29,7 @@ def test_upgrade_head_from_empty(empty_db: str) -> None:
     eng.dispose()
     assert {"organizations", "users", "memberships", "audit_events", "login_attempts"} <= tables
     assert {"pgcrypto", "citext"} <= exts
-    assert rev == "0008"
+    assert rev == "0009"
 
 
 def test_audit_events_are_append_only(empty_db: str) -> None:

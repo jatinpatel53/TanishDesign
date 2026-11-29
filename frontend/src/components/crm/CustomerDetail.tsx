@@ -6,10 +6,12 @@ import ContactsPanel from "@/components/crm/ContactsPanel";
 import CustomerForm from "@/components/crm/CustomerForm";
 import CustomerTypeBadge from "@/components/crm/CustomerTypeBadge";
 import SitesPanel from "@/components/crm/SitesPanel";
+import ProjectsPanel from "@/components/projects/ProjectsPanel";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiCall, describeError } from "@/lib/client";
 import type { Customer, Site } from "@/lib/crm";
+import type { ProjectSummary } from "@/lib/projects";
 
 function Row({ icon, label, children }: { icon: IconName; label: string; children: React.ReactNode }) {
   return (
@@ -25,7 +27,9 @@ function Row({ icon, label, children }: { icon: IconName; label: string; childre
 
 const none = <span className="text-slate-400">Not added</span>;
 
-export default function CustomerDetail({ initial, sites, canEdit }: { initial: Customer; sites: Site[] | null; canEdit: boolean }) {
+type Props = { initial: Customer; sites: Site[] | null; projects: ProjectSummary[] | null; canEdit: boolean };
+
+export default function CustomerDetail({ initial, sites, projects, canEdit }: Props) {
   const [c, setC] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -112,6 +116,12 @@ export default function CustomerDetail({ initial, sites, canEdit }: { initial: C
           </section>
           <div className="space-y-6 lg:col-span-2">
             <ContactsPanel customerId={c.id} initial={c.contacts} canEdit={canEdit && !archived} />
+            <ProjectsPanel
+              projects={projects}
+              showSite
+              startHref={canEdit && !archived && sites?.some((x) => x.status === "active") ? `/app/projects/new?customer_id=${c.id}` : null}
+              empty={sites?.length ? "No projects yet. Start one for any of the sites below." : "Add a site first, then start a project for it."}
+            />
             <SitesPanel customerId={c.id} sites={sites} canAdd={canEdit && !archived} />
           </div>
         </div>

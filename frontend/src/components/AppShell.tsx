@@ -20,6 +20,7 @@ function navFor(role: string | null): Group[] {
   if (CATALOGUE_APPROVER_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/review", label: "Review queue", icon: "check" });
   catalogue.push({ href: "/app/suppliers", label: "Suppliers", icon: "truck" });
   const sales: Item[] = [
+    { href: "/app/projects", label: "Projects", icon: "sun" },
     { href: "/app/customers", label: "Customers", icon: "building" },
     { href: "/app/sites", label: "Sites", icon: "map" },
   ];

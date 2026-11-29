@@ -3,9 +3,11 @@
 import { useState } from "react";
 
 import SiteForm from "@/components/crm/SiteForm";
+import ProjectsPanel from "@/components/projects/ProjectsPanel";
 import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import { apiCall, describeError } from "@/lib/client";
+import type { ProjectSummary } from "@/lib/projects";
 import { CONNECTION_LABEL, fmtDecimal, mapsUrl, PHASE_LABEL, ROOF_TYPE_LABEL, type Site } from "@/lib/crm";
 
 const none = <span className="text-slate-400">Not added</span>;
@@ -43,7 +45,7 @@ function roughKwp(value: string | null, divisor: number): string | null {
   return (Math.round((n / divisor) * 10) / 10).toFixed(1);
 }
 
-export default function SiteDetail({ initial, canEdit }: { initial: Site; canEdit: boolean }) {
+export default function SiteDetail({ initial, canEdit, projects }: { initial: Site; canEdit: boolean; projects: ProjectSummary[] | null }) {
   const [s, setS] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -165,10 +167,11 @@ export default function SiteDetail({ initial, canEdit }: { initial: Site; canEdi
                 Assumes about {M2_PER_KWP} m² of shadow-free roof per kWp and about {KWH_PER_KWP_MONTH} kWh per kWp a month.
               </p>
             </section>
-            <section className="card card-body">
-              <h2 className="section-title">Projects</h2>
-              <p className="mt-1 text-sm text-slate-500">Solar projects for this site will appear here.</p>
-            </section>
+            <ProjectsPanel
+              projects={projects}
+              startHref={canEdit && !archived ? `/app/projects/new?site_id=${s.id}` : null}
+              empty="No projects for this site yet. Start one to get a generation and savings estimate."
+            />
           </aside>
         </div>
       )}

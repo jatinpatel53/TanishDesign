@@ -1,16 +1,22 @@
 """Dashboard numbers for the active organization. Read-only counts; every member can see them."""
 
+from decimal import Decimal
+
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 
 from app.auth.deps import DbDep
 from app.auth.sessions import now
+from app.crm.project_schemas import OPEN_PROJECT_STATUSES
+from app.crm.schemas import Dec
 from app.db.models import (
     Customer,
     ImportJob,
     Membership,
     Product,
+    Project,
+    ProjectRevision,
     Site,
     SpecVersion,
     Supplier,
@@ -31,6 +37,9 @@ class SummaryOut(BaseModel):
     imports_waiting: int
     customers: int
     sites: int
+    projects: int
+    pipeline_kwp: Dec
+    revisions_in_review: int
 
 
 @router.get("/summary")
@@ -89,5 +98,26 @@ def summary(tenant: TenantDep, db: DbDep) -> SummaryOut:
             select(func.count())
             .select_from(Site)
             .where(Site.organization_id == org, Site.status == "active")
+        ),
+        projects=count(
+            select(func.count())
+            .select_from(Project)
+            .where(Project.organization_id == org, Project.status.in_(OPEN_PROJECT_STATUSES))
+        ),
+        pipeline_kwp=Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(Project.target_capacity_kwp), 0)).where(
+                    Project.organization_id == org, Project.status.in_(OPEN_PROJECT_STATUSES)
+                )
+            )
+            or 0
+        ),
+        revisions_in_review=count(
+            select(func.count())
+            .select_from(ProjectRevision)
+            .where(
+                ProjectRevision.organization_id == org,
+                ProjectRevision.status == "engineering_review",
+            )
         ),
     )

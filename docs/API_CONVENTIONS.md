@@ -184,3 +184,23 @@ organization only and never include another tenant's data.
 - Latitude and longitude must be given together (422 `invalid_location`). `timezone` defaults to Asia/Kolkata.
 - `grid_connection_type` is `lt` or `ht`; `supply_phase` is `single` or `three`; `roof_type` is one of rcc_flat,
   metal_sheet, tiled, asbestos, ground, carport, other.
+
+## Projects (Phase 3.3)
+- `GET /api/v1/projects?q=&state=&customer_id=&site_id=&limit=&cursor=` lists projects newest first (by number).
+  `state` is `open` (draft, active, on hold; the default), `all`, or one status. `q` matches project, customer and
+  site name, city, and `PRJ-0012` style numbers. The cursor is the last number seen.
+- `POST /api/v1/projects` takes `site_id`, optional `name`, `system_type` (grid_tied, hybrid, off_grid), `notes`
+  and `assumptions`; the customer comes from the site. It creates revision 1 as a draft. 409 `site_archived` if
+  the site or its customer is archived. Numbers are per organization (`PRJ-0001`), allocated under a row lock.
+- `GET/PATCH /api/v1/projects/{id}`: name, system type, status, notes. The response carries the revision history
+  and the current revision (the open one, else the latest) with its estimate.
+- Revisions: `POST /projects/{id}/revisions` starts the next revision as a copy of the latest (409
+  `open_revision_exists`). `PATCH /projects/{id}/revisions/{n}` autosaves `{lock_version, assumptions}`; a stale
+  `lock_version` gets 409 `revision_conflict` with `details.current_lock_version`, a non-draft gets 409
+  `revision_locked`. `POST .../{n}/submit` (needs a capacity, 422 `capacity_required`), `.../{n}/return` and
+  `.../{n}/release {note}`; return and release need owner, admin or engineer. Releasing supersedes the previous
+  release. Released and superseded revisions are immutable, enforced again by a database trigger.
+- Assumptions are exact decimal strings; an omitted field takes its default, an explicit `null` clears it.
+- The estimate (annual, monthly and 25-year generation, savings, capex, payback, inverter size, roof needed,
+  share of monthly use) is a first guide only; the Phase 5 engine replaces it before proposals are issued.
+- Autosaves are not audited one by one; creation, status changes and every workflow step are.
