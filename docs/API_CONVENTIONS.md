@@ -222,3 +222,20 @@ organization only and never include another tenant's data.
   `module_missing`), at most 200 listed, with the full count in `issue_count`.
 - When modules are placed and the module power is known, saving sets the revision's `capacity_kwp`.
 - Sending a revision for review fails with 422 `design_has_issues` while any issue remains.
+
+## String checks (Phase 5)
+- `POST /api/v1/projects/{id}/revisions/{n}/string-checks` (writers) runs a check and returns 201 with the saved
+  run. Body: `{method?, inverter_product_id, inverter_spec_version_id, inverter_count, mppts: [{mppt,
+  modules_per_string, strings}], conditions: {min_cell_temp_c, max_cell_temp_c, note?}}`. Both temperatures must
+  be present; send `null` for unknown, which gives `incomplete`. The module comes from the revision's roof layout.
+  Allowed on any revision status, because it never changes the revision.
+- Errors: 422 `module_missing` (no module in the layout), `unknown_product`, `module_version_required`,
+  `module_not_approved` style datasheet errors for the inverter, and `not_an_inverter` (only string and hybrid
+  inverters). A finding is not an error: a failed check is a 201 with `status: "fail"`.
+- `status` is `pass`, `warning`, `incomplete`, `fail` or `unsupported`. Each finding has `rule_id`, `severity`
+  (`info`, `warning`, `fail`, `incomplete`), `title`, `explanation`, `remediation`, `mppt` and `trace` (the
+  formula and the numbers used). The run also returns `input_snapshot`, `outputs`, `assumptions`,
+  `engine_version`, `ruleset_id`, `ruleset_version`, `request`, `origin` (`api` or `batch`) and `rerun_of`.
+- `GET /api/v1/projects/{id}/string-checks` lists the newest 50 runs of all revisions (summaries);
+  `GET .../string-checks/{run_id}` returns one run. Any member can read.
+- Runs are append-only: the database rejects UPDATE and DELETE on `calculation_runs`.

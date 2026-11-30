@@ -9,6 +9,7 @@ import uuid
 from fastapi import APIRouter, status
 from sqlalchemy import select
 
+import app.engineering.batch  # noqa: F401  (registers the re-run task)
 from app.api.errors import AppError
 from app.audit import record
 from app.auth.deps import DbDep

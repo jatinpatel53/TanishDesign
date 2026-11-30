@@ -44,8 +44,16 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 
 ## Phase 5 — Engineering engine (Gate D)
 Standalone `engine/` Python package (no FastAPI/DB/GCP imports); single runs synchronous in the API, batch runs as
-the `tsdc-engine-batch` Cloud Run Job; Cloud Tasks dispatcher implemented here (💳 queue creation).
-Golden vectors need a qualified reviewer. **Check-in: Gate D.**
+the `tsdc-engine-batch` Cloud Run Job. Golden vectors need a qualified reviewer.
+
+| Step | Scope | Status |
+|---|---|---|
+| 5.1 | `backend/engine`: typed Decimal inputs and outputs, ruleset register (TSDC-GT-STRING 1.0.0-draft), string checks (data completeness, cold Voc, MPPT window, parallel strings, MPPT currents), trace per finding, `unsupported` for unknown methods; golden vectors G1–G6, boundary, missing-data and property tests | **Done** |
+| 5.2 | Migration 0010 extends append-only `calculation_runs`; run, list and read API with audit; module from the approved datasheet in the layout, inverter from the approved catalogue | **Done** |
+| 5.3 | String check screen: inverter picker, MPPT rows, site temperatures with no defaults, results with working shown, run history | **Done** |
+| 5.4 | Batch re-run (`python -m app.engineering.batch`, also the inline task `engineering.rerun_string_checks`), ruleset register and API docs | **Done** |
+| ⏸ | Cloud Run Job `tsdc-engine-batch` and the Cloud Tasks dispatcher are created with hosting (💳, needs approval) | Later |
+| ✅ | **Check-in: Gate D** (owner reviews at the end; golden vectors need a qualified engineer) | |
 
 ## Phase 6 — BOM and documents (Gate E)
 BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, stored in GCS, served by signed URL.

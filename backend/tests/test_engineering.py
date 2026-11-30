@@ -192,3 +192,55 @@ def test_roles_and_tenant_isolation(new_client: Callable[[], Client], clean_db: 
                 conn.execute(text(sql))
             conn.rollback()
     eng.dispose()
+
+
+@pytest.mark.db
+def test_batch_rerun(new_client: Callable[[], Client], clean_db: str) -> None:
+    import uuid
+
+    from sqlalchemy.orm import Session
+
+    from app.engineering.batch import main, rerun_string_checks
+
+    s = _setup(new_client)
+    a, p = s["owner"], s["project"]
+    url = f"{P}/{p['id']}/revisions/1/string-checks"
+    a.post(url, _body(s["inv"], mppts=[{"mppt": 1, "modules_per_string": 22, "strings": 1}]))
+    newest = a.post(url, _body(s["inv"])).json()
+    assert newest["status"] == "pass"
+    b = signup(new_client, "b@example.com", "Org B")
+    org_a = a.get("/api/v1/auth/me").json()["active_organization_id"]
+    org_b = b.get("/api/v1/auth/me").json()["active_organization_id"]
+    eng = create_engine(clean_db)
+    try:
+        with Session(eng) as db:
+            dry = rerun_string_checks(db, uuid.UUID(org_a), dry_run=True)
+            db.rollback()
+        assert (dry.considered, dry.rerun) == (1, 1)  # only the newest run of the revision
+        assert len(a.get(f"{P}/{p['id']}/string-checks").json()) == 2  # nothing saved
+        # Switch the layout to a generic module: the re-run reports the change to incomplete.
+        rev = a.get(f"{P}/{p['id']}/revisions/1/design").json()
+        a.c.put(
+            f"{P}/{p['id']}/revisions/1/design",
+            json={
+                "lock_version": rev["lock_version"],
+                "design": {**rev["design"], "module": MODULE},
+            },
+            headers=a._h(),
+        )
+        with Session(eng) as db:
+            rep = rerun_string_checks(db, uuid.UUID(org_a))
+            db.commit()
+            empty = rerun_string_checks(db, uuid.UUID(org_b))
+        assert rep.status_changes == [{"run_id": newest["id"], "from": "pass", "to": "incomplete"}]
+        assert empty.considered == 0
+        runs = a.get(f"{P}/{p['id']}/string-checks").json()
+        assert runs[0]["origin"] == "batch" and runs[0]["status"] == "incomplete"
+        batch = a.get(f"{P}/{p['id']}/string-checks/{runs[0]['id']}").json()
+        assert batch["rerun_of"] == newest["id"] and batch["created_by_name"] is None
+        audit = a.get("/api/v1/organization/audit-events").json()
+        items = audit["items"] if isinstance(audit, dict) else audit
+        assert any(e["action"] == "engineering.batch_rerun" for e in items)
+    finally:
+        eng.dispose()
+    assert main(["--organization", org_b, "--dry-run"]) == 0
