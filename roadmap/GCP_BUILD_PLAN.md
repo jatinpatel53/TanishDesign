@@ -66,7 +66,7 @@ BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, st
 | 6.4 | Bill of materials screen (build, quantities, prices and alternatives, tax, totals, release checks, history, documents) and Branding screen with preview | **Done** |
 | ⏸ | Files are rendered inside the request (they are small). The `tsdc-export` Cloud Run Job and Cloud Tasks are created with hosting (💳, needs approval); `render_document()` is already shared for that | Later |
 | ⏸ | JNM inventory as a price source waits for the inventory module | Later |
-| ✅ | **Check-in: Gate E** (owner reviews at the end) | |
+| ✅ | **Check-in: Gate E** | **Accepted 30 Nov 2026** |
 
 ## Phase 7 — Billing and entitlements
 Payment adapter, webhook verification and idempotency. **Check-in.**

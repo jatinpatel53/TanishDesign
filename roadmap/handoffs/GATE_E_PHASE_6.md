@@ -1,6 +1,6 @@
 # Gate E handoff: Phase 6, BOM and documents
 
-Status: built and tested locally, awaiting owner review. Nothing was created or changed on Google Cloud.
+Status: **accepted by the owner on 30 Nov 2026** (installed on the PC: 202 tests, 78 smoke checks). Nothing was created or changed on Google Cloud.
 
 ## 1. Scope completed
 | Requirement (prompts/06) | Where |
@@ -74,7 +74,7 @@ migrations 0011 and 0012 on start.
 - [x] Release snapshots; later price or catalogue changes don't change released BOMs or documents (tested)
 - [x] Proposal PDF, BOM PDF and Excel in private storage, signed downloads
 - [x] Database-level immutability for released BOMs and documents
-- [ ] Owner review of the screens and the sample proposal
+- [x] Owner review of the screens and the sample proposal (accepted 30 Nov 2026)
 
 ## 10. Commits and next phase
 Local commits: step 6.1–6.3, step 6.4/6.5. Phase 7 (billing and entitlements) needs Gate E accepted and a choice
