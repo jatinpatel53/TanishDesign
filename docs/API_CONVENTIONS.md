@@ -334,3 +334,37 @@ below zero (409 `insufficient_stock`) and never lets a movement be edited or del
   result with `replayed: true` instead of posting twice.
 - `GET /movements?item_id=&warehouse_id=&cursor=&limit=` lists the ledger newest first, with the running
   `balance_after` and `reversed_by_id`.
+
+## Purchasing (Phase 7.5)
+Prefix `/api/v1/procurement`. Any member reads. Owner, admin, engineer, sales, procurement and warehouse raise
+requests; only owners and admins approve or reject; owner, admin and procurement handle quotes and orders; owner,
+admin, procurement and warehouse receive deliveries. Quantities have three decimals and prices six, as strings.
+- Requests: `GET /requests?status=open|draft|submitted|approved|rejected|ordered|cancelled|all`,
+  `POST /requests {title, needed_by?, project_id?, notes?, lines: [{item_id, quantity, note?}]}` (numbered `PR-0001`
+  per company), `GET /requests/{id}`, `PATCH /requests/{id}` (drafts only, 409 `not_draft`; `lines` replaces all).
+  `POST /requests/{id}/submit | /approve {note?} | /reject {note} | /cancel {note?}`. An admin cannot approve their
+  own request (403 `own_request`); the owner can. Requesters can change and cancel only their own requests.
+- The request detail returns each line with stock `on_hand` and the quantity already `ordered`, every supplier
+  quote with its prices, line totals and total, and `best_quote_id` per line (lowest unit price, only when all
+  received quotes share one currency).
+- Quotes: `POST /requests/{id}/quotes {supplier_id}` (request submitted, approved or ordered; 409 `quote_exists`),
+  `POST /quotes/{id}/record {currency_code, valid_until?, supplier_reference?, lines: [{request_line_id,
+  unit_price, lead_time_days?}]}` (lines not quoted are left out; can be corrected until an order is raised from
+  it, then 409 `quote_ordered`), `POST /quotes/{id}/decline`. Quotes are this company's prices only: they are
+  never stock and never change catalogue offers.
+- Orders: `POST /quotes/{id}/order {warehouse_id, expected_date?, notes?, idempotency_key?}` (request must be
+  approved, 409 `not_approved`; one order per quote; the request becomes `ordered`), or a direct
+  `POST /orders {supplier_id, warehouse_id, currency_code, lines: [{item_id, quantity, unit_price}],
+  idempotency_key?}` (numbered `PO-0001`). `GET /orders?status=open|...|all`, `GET /orders/{id}` (lines with
+  received and outstanding quantities, deliveries), `PATCH /orders/{id}` (drafts only).
+  `POST /orders/{id}/issue`, `/cancel {note}` (draft or issued with nothing received), `/close {note}` (close a
+  part-received order short).
+- `POST /orders/{id}/receive {warehouse_id?, reference?, note?, lines: [{line_id, quantity}], idempotency_key?}`
+  posts one stock receipt per line at the order price (reference defaults to the PO number). More than is
+  outstanding is 409 `over_receipt`; an order that is not issued is 409 `order_not_open`. The order moves to
+  `partially_received` or `received` by itself. Reversing such a receipt in Inventory takes it off the order too.
+- Audit: `procurement.request_created|updated|submitted|approved|rejected|cancelled`,
+  `procurement.quote_requested|recorded|declined`, `procurement.order_created|updated|issued|cancelled|closed|
+  received`.
+- Web: Stock → **Purchasing** (`/app/purchasing`, tabs for requests and orders), request page with approval and
+  the quote comparison, order page with issue, receive, close or cancel, and deliveries.

@@ -571,11 +571,59 @@ def main() -> int:
         st, html = owner.call("GET", f"/app/inventory/{itm['id']}")
         check("stock item page renders", st == 200 and "Stock ledger" in str(html), st)
 
+        # Purchasing (Phase 7.5): request -> approval -> quote -> order -> receipt into stock.
+        sup_id = sup.get("id") if isinstance(locals().get("sup"), dict) else None
+        st, pr = owner.call(
+            "POST",
+            "/api/v1/procurement/requests",
+            {"title": "Smoke cable top-up", "lines": [{"item_id": itm["id"], "quantity": "25"}]},
+        )
+        check("create purchase request", st == 201 and pr.get("status") == "draft", pr)
+        if st == 201 and sup_id:
+            owner.call("POST", f"/api/v1/procurement/requests/{pr['id']}/submit")
+            st, pr = owner.call("POST", f"/api/v1/procurement/requests/{pr['id']}/approve", {})
+            check("approve purchase request", st == 200 and pr.get("status") == "approved", pr)
+            st, pr = owner.call(
+                "POST", f"/api/v1/procurement/requests/{pr['id']}/quotes", {"supplier_id": sup_id}
+            )
+            quote = pr["quotes"][0]["id"] if st == 201 else ""
+            st, pr = owner.call(
+                "POST",
+                f"/api/v1/procurement/quotes/{quote}/record",
+                {"lines": [{"request_line_id": pr["lines"][0]["id"], "unit_price": "41.5"}]},
+            )
+            check("record supplier quote", st == 200 and pr["quotes"][0]["total"] == "1037.50", pr)
+            st, po = owner.call(
+                "POST", f"/api/v1/procurement/quotes/{quote}/order", {"warehouse_id": whs["id"]}
+            )
+            check("order from quote", st == 201 and po.get("status") == "draft", po)
+            if st == 201:
+                owner.call("POST", f"/api/v1/procurement/orders/{po['id']}/issue")
+                st, po = owner.call(
+                    "POST",
+                    f"/api/v1/procurement/orders/{po['id']}/receive",
+                    {"lines": [{"line_id": po["lines"][0]["id"], "quantity": "25"}]},
+                )
+                st2, item_now = owner.call("GET", f"/api/v1/inventory/items/{itm['id']}")
+                check(
+                    "receiving an order adds stock",
+                    st == 201 and po.get("status") == "received" and item_now["on_hand"] == "35.000",
+                    (po, item_now),
+                )
+                st, html = owner.call("GET", f"/app/purchasing/orders/{po['id']}")
+                check("purchase order page renders", st == 200 and "Deliveries" in str(html), st)
+                st, html = owner.call("GET", f"/app/purchasing/requests/{pr['id']}")
+                check("purchase request page renders", st == 200 and "Supplier quotes" in str(html), st)
+                st, _ = other.call("GET", f"/api/v1/procurement/orders/{po['id']}")
+                check("other tenant cannot see our orders", st == 404, st)
+
     for path in (
         "/app",
         "/app/members",
         "/app/billing",
         "/app/inventory",
+        "/app/purchasing",
+        "/app/purchasing?tab=orders",
         "/app/audit",
         "/app/branding",
         "/app/catalogue/import",

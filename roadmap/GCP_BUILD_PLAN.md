@@ -78,7 +78,8 @@ Payment adapter, webhook verification and idempotency. **Check-in.**
 | 7.3 | Plan & billing screen (plan, usage, plans, test checkout, cancel, payments) and platform console (plans, companies and plan grants, payment messages, reconciliation) | **Done** |
 | 7.4 | Migration 0014: warehouses, stock items, append-only stock ledger with balances kept by a database trigger (never below zero, row-locked), transfers, reversals, idempotency keys; Inventory screens | **Done** |
 | ⏸ | A real payment provider (owner chose "decide later"); the sweep runs from the command line until Cloud Scheduler is set up with hosting (💳, needs approval) | Later |
-| ⏸ | Stock as a BOM price source, reservations, supplier quote and purchase requests (wait for open decision 10 and Phase 8 scope) | Later |
+| 7.5 | Migration 0015: purchase requests with approval (four eyes for admins), supplier quote requests and recorded prices with a line-by-line comparison, purchase orders (from a quote or direct), receiving into stock through the ledger with received quantities kept by database triggers; Purchasing screens | **Done** |
+| ⏸ | Stock as a BOM price source and stock reservations (wait for open decision 10) | Later |
 | ⏳ | **Check-in: Phase 7** | Waiting for owner review |
 
 ## Phase 8 — Hardening and launch (Gate F) 💳

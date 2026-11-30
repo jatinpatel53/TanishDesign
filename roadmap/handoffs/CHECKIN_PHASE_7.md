@@ -1,4 +1,4 @@
-# Phase 7 check-in: billing, entitlements and inventory
+# Phase 7 check-in: billing, entitlements, inventory and purchasing
 
 Status: **waiting for the owner's review.** Nothing was created or changed on Google Cloud, and no real payment
 provider is connected (the owner chose "decide later"), so no money can move.
@@ -14,20 +14,22 @@ provider is connected (the owner chose "decide later"), so no money can move.
 | Tenant billing page | `/app/billing`: plan, usage meters, plans, trial, test checkout, cancel at period end, payments |
 | Platform admin controls | `/app/platform` and `/api/v1/platform/*`: plans (price and limits frozen once active), default plan, companies with usage and free plan grants, payment messages, reconciliation; admins granted from the command line only |
 | Inventory with append-only movements and transactional balances | migration 0014: `stock_movements` ledger and `stock_balances` maintained by a database trigger in the same transaction, row-locked, never below zero; reversals instead of edits; `/app/inventory` |
-| Supplier quote and purchase requests ("only if schedule permits") | **Not built** (see §7) |
-| Tests for entitlements, duplicate webhooks, reconciliation, inventory invariants | `tests/test_billing.py`, `tests/test_inventory.py` (§5) |
+| Supplier quote and purchase requests ("only if schedule permits") | Built in step 7.5 (owner asked to complete Phase 7): migration 0015, `app/procurement/router.py`, `/app/purchasing`. Requests with approval, quotes from several suppliers compared line by line, purchase orders from the chosen quote or direct, receiving into stock |
+| Tests for entitlements, duplicate webhooks, reconciliation, inventory invariants | `tests/test_billing.py`, `tests/test_inventory.py`, `tests/test_procurement.py` (§5) |
 
 ## 2. Files
-- Backend: `migrations/versions/0013_billing.py`, `0014_inventory.py`; `app/billing/` (entitlements, providers,
+- Backend: `migrations/versions/0013_billing.py`, `0014_inventory.py`, `0015_procurement.py`; `app/procurement/router.py`; `app/billing/` (entitlements, providers,
   service, router, platform, admin); `app/inventory/router.py`; `app/db/models.py`; `app/core/config.py`
-  (`payment_provider`, `payment_webhook_secret`, tolerance); `app/audit/service.py` (15 actions); limit checks in
+  (`payment_provider`, `payment_webhook_secret`, tolerance); `app/audit/service.py` (30 actions); limit checks in
   `app/crm/projects.py`, `app/tenancy/router.py`, `app/documents/router.py`; `app/main.py`.
 - Frontend: `app/app/billing/page.tsx`, `components/billing/BillingPanel.tsx`, `app/app/platform/page.tsx`,
   `components/billing/PlatformConsole.tsx`, `lib/billing.ts`; `app/app/inventory/page.tsx`,
   `app/app/inventory/[id]/page.tsx`, `components/inventory/InventoryBoard.tsx`, `StockItemView.tsx`,
-  `lib/inventory.ts`; menu items "Plan & billing", "Inventory" and, for platform owners, "Plans & companies".
-- Tests: `tests/test_billing.py`, `tests/test_inventory.py`; `scripts/smoke.py` (12 new checks).
-- Docs: `docs/API_CONVENTIONS.md` (billing, platform, inventory), `docs/DATABASE_AND_DATA_MODEL.md`,
+  `lib/inventory.ts`; `app/app/purchasing/` (list, `requests/[id]`, `orders/[id]`), `components/procurement/`
+  (PurchasingBoard, RequestView, OrderView, StatusBadge), `lib/procurement.ts`; menu items "Plan & billing",
+  "Inventory", "Purchasing" and, for platform owners, "Plans & companies".
+- Tests: `tests/test_billing.py`, `tests/test_inventory.py`, `tests/test_procurement.py`; `scripts/smoke.py` (22 new checks).
+- Docs: `docs/API_CONVENTIONS.md` (billing, platform, inventory, purchasing), `docs/DATABASE_AND_DATA_MODEL.md`,
   `docs/OPEN_DECISIONS_REGISTER.md` (4 and 10), `roadmap/GCP_BUILD_PLAN.md`.
 
 ## 3. Database
@@ -35,15 +37,21 @@ provider is connected (the owner chose "decide later"), so no money can move.
   allowed status changes only). Uses the existing `platform_admins` table.
 - `0014`: warehouses, inventory_items, stock_balances, stock_movements; posting trigger, append-only trigger,
   balance write guard, composite tenant foreign keys.
-- Both tested up, down and up again. Head is `0014`; `/readyz` reports it.
+- `0015`: purchase_requests and lines, quote_requests and quote_lines, purchase_orders and lines, and
+  `stock_movements.purchase_order_line_id`; triggers for allowed status changes, draft-only line edits, quote
+  lines on their own request, and receipts that keep each order line's received quantity equal to the ledger.
+- All three tested up, down and up again. Head is `0015`; `/readyz` reports it.
 
 ## 4. API and screens
 Full list in `API_CONVENTIONS.md`. Screens: Organization → Plan & billing; Stock → Inventory (list, warehouses,
 add item from the catalogue or by name; item page with Receive, Issue, Transfer, Adjust and the ledger with
-Reverse); Platform → Plans & companies (platform owners only).
+Reverse); Stock → Purchasing (requests and orders; request page with approval and the supplier quote comparison;
+order page with issue, receive, close short or cancel, and deliveries); Platform → Plans & companies (platform
+owners only).
 
 ## 5. Tests
-- `pytest -q`: 210 passed, 1 skipped. New: 6 billing, 3 inventory.
+- `pytest -q`: 212 passed, 1 skipped (on the PC the storage test also runs). New: 6 billing, 3 inventory,
+  2 purchasing.
   - Billing: platform API hidden (404) from non-admins; frozen plans; limits for projects (including reopening),
     members (pending invitations count, re-invite fits) and documents; paid checkout through a signed webhook;
     duplicate delivery processed once; bad, missing and expired signatures; reused event id; amount mismatch kept
@@ -55,14 +63,22 @@ Reverse); Platform → Plans & companies (platform owners only).
     reversal, refused if it would go negative; **two concurrent issues of 60 from 100: the second waits for the
     first and is refused**; direct SQL updates and deletes of the ledger and balances refused; roles and tenant
     isolation.
+  - Purchasing: request → submit → approval rules (viewer cannot raise; engineer and buyer cannot approve; admin
+    cannot approve their own; reject needs a reason) → quotes from two suppliers with the lowest price per line →
+    order from a quote (idempotent, one order per quote, request becomes ordered) → issue → receive part, over
+    receipt refused, idempotent retry → received → a receipt reversed in Inventory puts the order back to part
+    received → close short; direct orders; line and received-quantity edits refused by the database; another
+    company sees nothing; received quantities always equal the ledger.
 - `ruff check .`, `ruff format --check .`, `mypy app engine`: clean. `npx tsc --noEmit`, `npx eslint src scripts`,
   `npm run test:geometry`, `npm run build`: clean.
-- `scripts/smoke.py`: 90 checks pass (78 before).
+- `scripts/smoke.py`: 100 checks pass (78 before Phase 7).
 - Browser run (Chrome, desktop and phone width): admin granted from the command line, plans made in the console,
   company hits the project limit, chooses Professional, test payment declined then paid, limit lifted, cancel at
   period end; reconciliation "All 2 payments match"; inventory from empty: two warehouses, item from the
   catalogue, receive 100 with cost, issue 30, oversell refused, transfer 20, adjust −2 with reason, transfer
-  reversed (68 on hand). No console errors, no sideways scrolling on a phone.
+  reversed (68 on hand); purchasing from empty: request with two lines submitted and approved, two suppliers
+  quoted, lowest prices marked, order from the cheaper cable quote, issued, 120 of 200 m received with a delivery
+  note. No console errors, no sideways scrolling on a phone.
 
 ## 6. Security and tenant isolation
 Billing changes are owner/admin only; payments are hidden from other roles. Webhooks are the only unauthenticated
@@ -71,7 +87,8 @@ to everyone without an active `platform_owner` row, and that row can only be add
 The test checkout endpoint is disabled in production, and the app refuses to start in production with the test
 provider. Inventory: other companies get 404 for warehouses, items and movements, and composite foreign keys stop
 cross-company references in the database itself. Audit entries for plans, subscriptions, grants and stock
-movements carry no personal data.
+movements carry no personal data. Purchasing: other companies get 404 for requests and orders and cannot use
+another company's items, suppliers or warehouses; supplier quotes stay private to the company.
 
 ## 7. Known limits and risks
 - **No real payment provider.** Choosing one (Razorpay, Stripe, Cashfree, …) means adding one adapter class and
@@ -84,11 +101,14 @@ movements carry no personal data.
   hosting approval.
 - Plans are not created automatically. Until a platform owner makes an active default plan, no limits apply.
 - **Stock is not yet a BOM price source**, and there are no reservations: open decision 10 (who sees JNM stock)
-  decides how it should work. Supplier quote and purchase requests were not built.
+  decides how it should work.
+- Purchasing is basic: quotes are typed in by the buyer (no email to suppliers), totals are before tax (no GST
+  lines), no PDF purchase order yet, one currency per comparison, and a recorded quote does not update the
+  supplier price list on its own.
 - Inventory unit cost is recorded on receipts only, in INR from the screen; there is no stock valuation report.
 
 ## 8. Manual steps
-On the PC: apply the patch, then `docker compose up -d --build`. The API runs migrations 0013 and 0014 on start.
+On the PC: apply the patch, then `docker compose up -d --build`. The API runs migrations up to 0015 on start.
 To use the platform console, register a user, then run
 `docker compose exec api python -m app.billing.admin grant-admin <that email>` and reload.
 
@@ -99,9 +119,10 @@ To use the platform console, register a user, then run
 - [x] Billing page and platform console (browser run)
 - [x] Inventory with append-only ledger and transactional, never-negative balances (tested, including concurrency)
 - [ ] A real payment provider (owner decision)
-- [ ] Stock as a BOM price source; supplier quote and purchase requests (later)
+- [x] Supplier quote and purchase requests, purchase orders and receiving (tested, browser run)
+- [ ] Stock as a BOM price source and reservations (open decision 10)
 - [ ] Owner review of the screens
 
 ## 10. Commits and next phase
-Local commits: step 7.1/7.2, step 7.3, step 7.4, docs. Phase 8 (hardening and launch, Gate F) creates real
+Local commits: step 7.1/7.2, step 7.3, step 7.4, docs, step 7.5. Phase 8 (hardening and launch, Gate F) creates real
 Google Cloud projects and costs money, so it needs this check-in accepted and explicit approval for the spend.

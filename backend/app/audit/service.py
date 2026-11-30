@@ -86,6 +86,21 @@ ACTIONS: frozenset[str] = frozenset(
         "inventory.movement_posted",
         "inventory.movement_reversed",
         "inventory.transfer_posted",
+        "procurement.request_created",
+        "procurement.request_updated",
+        "procurement.request_submitted",
+        "procurement.request_approved",
+        "procurement.request_rejected",
+        "procurement.request_cancelled",
+        "procurement.quote_requested",
+        "procurement.quote_recorded",
+        "procurement.quote_declined",
+        "procurement.order_created",
+        "procurement.order_updated",
+        "procurement.order_issued",
+        "procurement.order_cancelled",
+        "procurement.order_closed",
+        "procurement.order_received",
     }
 )
 

@@ -462,7 +462,7 @@ def _replay(db: Session, tenant: TenantContext, key: str | None) -> PostedOut | 
     return PostedOut(movements=_movements_out(db, rows), replayed=True) if rows else None
 
 
-def _post(db: Session, rows: list[StockMovement]) -> None:
+def post_movements(db: Session, rows: list[StockMovement]) -> None:
     """Insert in order; the database updates balances and refuses negative stock."""
     try:
         for r in rows:
@@ -482,6 +482,12 @@ def _post(db: Session, rows: list[StockMovement]) -> None:
             ) from e
         if c == "stock_movements_reverses_id_key":
             raise AppError(409, "already_reversed", "This movement was already reversed") from e
+        if c == "ck_po_line_received_within_order":
+            raise AppError(
+                409, "over_receipt", "That is more than is still outstanding on the order"
+            ) from e
+        if c == "ck_po_open_for_receipt":
+            raise AppError(409, "order_not_open", "That purchase order is not open") from e
         raise
     for r in rows:
         db.refresh(r)
@@ -509,7 +515,7 @@ def post_movement(body: MovementIn, tenant: WriterDep, db: DbDep) -> PostedOut:
         idempotency_key=body.idempotency_key,
         created_by=tenant.user_id,
     )
-    _post(db, [m])
+    post_movements(db, [m])
     _audit(
         db, tenant, "inventory.movement_posted", "stock_movement", m.id,
         kind=m.kind, item=it.sku, warehouse=w.code, quantity=str(m.quantity),
@@ -546,7 +552,7 @@ def post_transfer(body: TransferIn, tenant: WriterDep, db: DbDep) -> PostedOut:
         warehouse_id=dst.id, kind="transfer_in", quantity=body.quantity,
         idempotency_key=f"{body.idempotency_key}:in" if body.idempotency_key else None, **common,
     )  # fmt: skip
-    _post(db, [out_m, in_m])
+    post_movements(db, [out_m, in_m])
     _audit(
         db, tenant, "inventory.transfer_posted", "stock_movement", out_m.id,
         item=it.sku, source=src.code, destination=dst.code, quantity=str(body.quantity),
@@ -602,7 +608,7 @@ def reverse_movement(
         )
         for n, leg in enumerate(legs)
     ]
-    _post(db, rows)
+    post_movements(db, rows)
     _audit(
         db, tenant, "inventory.movement_reversed", "stock_movement", m.id,
         reversals=[str(r.id) for r in rows],
