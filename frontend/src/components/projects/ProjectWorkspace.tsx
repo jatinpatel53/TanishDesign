@@ -435,6 +435,20 @@ export default function ProjectWorkspace({ initial, canEdit, canReview }: Props)
           </section>
 
           <section className="card card-body">
+            <div className="flex items-center gap-2">
+              <Icon name="bolt" className="h-5 w-5 text-amber-500" />
+              <h2 className="section-title">String check</h2>
+            </div>
+            <p className="mt-2 text-sm text-slate-600">
+              Check string voltage and MPPT current against the module and inverter datasheets for {revisionLabel(n)}.
+            </p>
+            <Link href={`/app/projects/${p.id}/checks?revision=${n}`} className="btn btn-secondary mt-4 w-full">
+              Open string check
+              <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+          </section>
+
+          <section className="card card-body">
             <h2 className="section-title">Fit with the site</h2>
             <dl className="mt-3 space-y-3 text-sm">
               <div className="flex justify-between gap-3">

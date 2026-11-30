@@ -497,6 +497,14 @@ def main() -> int:
                     st == 200 and "Roof layout" in str(html) and "Layout checks" in str(html),
                     st,
                 )
+                st, runs = owner.call("GET", f"/api/v1/projects/{proj['id']}/string-checks")
+                check("string check history lists", st == 200 and runs == [], st)
+                st, html = owner.call("GET", f"/app/projects/{proj['id']}/checks")
+                check(
+                    "string check page renders",
+                    st == 200 and "String check" in str(html) and "not a certificate" in str(html),
+                    st,
+                )
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
     check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
     st, text = other.call("GET", "/api/v1/customers/export.csv")
