@@ -1,0 +1,200 @@
+{
+  "ruleset": "TSDC-GT-STRING 1.0.0-draft",
+  "review_state": "awaiting_review",
+  "reviewer": null,
+  "reviewed_on": null,
+  "note": "Expected values were worked by hand from the formulas in engine/strings.py. A qualified solar electrical engineer must check every case, sign below and change review_state before this ruleset is used for real designs.",
+  "module": {
+    "name": "Test mono 550 W",
+    "voc_v": "49.6",
+    "isc_a": "13.9",
+    "vmp_v": "41.8",
+    "imp_a": "13.16",
+    "max_system_voltage_v": "1500",
+    "temp_coeff_voc_pct_per_c": "-0.28",
+    "temp_coeff_isc_pct_per_c": "0.048",
+    "temp_coeff_vmp_pct_per_c": null,
+    "temp_coeff_pmax_pct_per_c": "-0.35",
+    "pmax_w": "550",
+    "bifacial": false
+  },
+  "inverter": {
+    "name": "Test 10 kW, 2 MPPT",
+    "max_dc_voltage_v": "1100",
+    "mppt_voltage_min_v": "200",
+    "mppt_voltage_max_v": "1000",
+    "mppt_count": 2,
+    "strings_per_mppt": 2,
+    "max_input_current_per_mppt_a": "26",
+    "max_short_circuit_current_per_mppt_a": "32",
+    "rated_ac_power_kw": "10"
+  },
+  "cases": [
+    {
+      "id": "G1-typical-pass",
+      "description": "Two MPPTs, 10 modules × 1 string each, Tmin -5 °C, Tmax 70 °C",
+      "conditions": {
+        "min_cell_temp_c": "-5",
+        "max_cell_temp_c": "70"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 10,
+          "strings": 1
+        },
+        {
+          "mppt": 2,
+          "modules_per_string": 10,
+          "strings": 1
+        }
+      ],
+      "expect": {
+        "status": "pass",
+        "module_voc_cold_v": "53.77",
+        "module_vmp_hot_v": "35.22",
+        "module_vmp_cold_v": "46.19",
+        "module_isc_hot_a": "14.20",
+        "mppt1": {
+          "string_voc_cold_v": "537.66",
+          "string_vmp_hot_v": "352.17",
+          "string_vmp_cold_v": "461.89",
+          "mppt_isc_hot_a": "14.20",
+          "mppt_imp_a": "13.16"
+        },
+        "dc_capacity_kwp": "11.000",
+        "dc_ac_ratio": "1.10"
+      }
+    },
+    {
+      "id": "G2-voc-over-inverter-limit",
+      "description": "21 modules in series at -5 °C: 21 × 53.7664 = 1129.09 V > 1100 V",
+      "conditions": {
+        "min_cell_temp_c": "-5",
+        "max_cell_temp_c": "70"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 21,
+          "strings": 1
+        }
+      ],
+      "expect": {
+        "status": "fail",
+        "fail_rules": [
+          "VOC-INV"
+        ],
+        "mppt1": {
+          "string_voc_cold_v": "1129.09",
+          "string_vmp_cold_v": "969.97"
+        }
+      }
+    },
+    {
+      "id": "G3-voc-at-limit-boundary",
+      "description": "Inverter max exactly equal to the cold string Voc (20 × 53.7664 = 1075.328 V) passes",
+      "inverter": {
+        "max_dc_voltage_v": "1075.328"
+      },
+      "conditions": {
+        "min_cell_temp_c": "-5",
+        "max_cell_temp_c": "70"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 20,
+          "strings": 1
+        }
+      ],
+      "expect": {
+        "status": "pass",
+        "mppt1": {
+          "string_voc_cold_v": "1075.33"
+        }
+      }
+    },
+    {
+      "id": "G4-mppt-low-when-hot",
+      "description": "5 modules: hot Vmp 5 × 35.2165 = 176.08 V < 200 V MPPT minimum",
+      "conditions": {
+        "min_cell_temp_c": "-5",
+        "max_cell_temp_c": "70"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 5,
+          "strings": 1
+        }
+      ],
+      "expect": {
+        "status": "warning",
+        "warning_rules": [
+          "MPPT-LOW"
+        ],
+        "mppt1": {
+          "string_vmp_hot_v": "176.08"
+        }
+      }
+    },
+    {
+      "id": "G5-isc-over-limit",
+      "description": "3 strings on one MPPT: 3 × 14.20024 = 42.60 A > 32 A, and 3 > 2 strings per MPPT",
+      "conditions": {
+        "min_cell_temp_c": "-5",
+        "max_cell_temp_c": "70"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 10,
+          "strings": 3
+        }
+      ],
+      "expect": {
+        "status": "fail",
+        "fail_rules": [
+          "ISC-MPPT",
+          "PAR-STRINGS"
+        ],
+        "warning_rules": [
+          "IMP-MPPT"
+        ],
+        "mppt1": {
+          "mppt_isc_hot_a": "42.60",
+          "mppt_imp_a": "39.48"
+        }
+      }
+    },
+    {
+      "id": "G6-hot-climate-india",
+      "description": "Tmin 5 °C, Tmax 75 °C, 18 modules: Voc 18 × 49.6 × 1.056 = 942.80 V; hot Vmp 18 × 41.8 × 0.825 = 620.73 V; cold Vmp 18 × 41.8 × 1.07 = 805.07 V; operating current 2 × 13.16 = 26.32 A is just over the 26 A input limit (warning: clipping)",
+      "conditions": {
+        "min_cell_temp_c": "5",
+        "max_cell_temp_c": "75"
+      },
+      "mppts": [
+        {
+          "mppt": 1,
+          "modules_per_string": 18,
+          "strings": 2
+        }
+      ],
+      "expect": {
+        "status": "warning",
+        "mppt1": {
+          "string_voc_cold_v": "942.80",
+          "string_vmp_hot_v": "620.73",
+          "string_vmp_cold_v": "805.07",
+          "mppt_isc_hot_a": "28.47",
+          "mppt_imp_a": "26.32"
+        },
+        "warning_rules": [
+          "IMP-MPPT"
+        ]
+      }
+    }
+  ]
+}

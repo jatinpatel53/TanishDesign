@@ -397,3 +397,27 @@ class ProjectRevision(Base):
     release_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+class CalculationRun(Base):
+    """One engineering check, recorded whole. Append-only: a database trigger rejects changes."""
+
+    __tablename__ = "calculation_runs"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    project_revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    calculation_type: Mapped[str] = mapped_column(Text)
+    engine_version: Mapped[str] = mapped_column(Text)
+    ruleset_id: Mapped[str] = mapped_column(Text)
+    ruleset_version: Mapped[str] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    input_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    output_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    findings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    assumptions: Mapped[list[str]] = mapped_column(JSONB)
+    origin: Mapped[str] = mapped_column(Text, server_default="api")
+    rerun_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("calculation_runs.id"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()

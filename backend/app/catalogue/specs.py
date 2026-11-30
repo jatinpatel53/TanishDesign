@@ -92,6 +92,7 @@ SPECS: dict[str, tuple[SpecField, ...]] = {
         num("temp_coeff_pmax_pct_per_c", "Temperature coefficient of Pmax", "%/°C", -2, 0),
         num("temp_coeff_voc_pct_per_c", "Temperature coefficient of Voc", "%/°C", -2, 0),
         num("temp_coeff_isc_pct_per_c", "Temperature coefficient of Isc", "%/°C", 0, 1),
+        num("temp_coeff_vmp_pct_per_c", "Temperature coefficient of Vmp", "%/°C", -2, 0),
         num("noct_c", "NOCT", "°C", 0, 100),
         num("max_system_voltage_v", "Max system voltage", "V", req=True),
         num("max_series_fuse_a", "Max series fuse rating", "A"),

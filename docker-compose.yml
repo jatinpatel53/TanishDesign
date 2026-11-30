@@ -54,7 +54,7 @@ services:
     env_file: [{ path: .env, required: false }]
     environment: *api-env
     ports: ["8000:8000"]
-    volumes: ["./backend/app:/app/backend/app:ro"]
+    volumes: ["./backend/app:/app/backend/app:ro", "./backend/engine:/app/backend/engine:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       gcs: { condition: service_started }

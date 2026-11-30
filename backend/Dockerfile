@@ -15,6 +15,7 @@ RUN pip install -r requirements.txt
 COPY database/ /app/database/
 COPY backend/alembic.ini ./
 COPY backend/migrations/ ./migrations/
+COPY backend/engine/ ./engine/
 COPY backend/app/ ./app/
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app

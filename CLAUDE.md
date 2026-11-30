@@ -18,7 +18,7 @@ Tanish Solar Design Cloud: multi-tenant solar design SaaS. Modular monolith. Hos
 ```bash
 docker compose up --build                       # full local stack (web :3000, api :8000, db :5432, gcs :4443)
 cd backend && pip install -r requirements.txt -e ".[dev]"
-cd backend && ruff check . && ruff format --check . && mypy app
+cd backend && ruff check . && ruff format --check . && mypy app engine
 cd backend && TEST_DATABASE_URL=postgresql+psycopg://tsdc:tsdc@localhost:5432/tsdc_test pytest -q
 cd backend && DATABASE_URL=... alembic upgrade head
 cd frontend && npm ci && npm run lint && npm run typecheck && npm run build

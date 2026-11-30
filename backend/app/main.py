@@ -19,6 +19,7 @@ from app.crm.projects import router as projects_router
 from app.crm.sites import router as sites_router
 from app.dashboard.router import router as dashboard_router
 from app.design.router import router as design_router
+from app.engineering.router import router as engineering_router
 from app.imports.router import router as imports_router
 from app.sourcing.router import router as sourcing_router
 from app.storage.router import router as files_router
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(sites_router)
     app.include_router(projects_router)
     app.include_router(design_router)
+    app.include_router(engineering_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 
