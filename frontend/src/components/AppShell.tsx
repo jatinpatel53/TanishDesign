@@ -37,6 +37,7 @@ function navFor(role: string | null, platformAdmin: boolean): Group[] {
     { items: [{ href: "/app", label: "Dashboard", icon: "dashboard", exact: true }] },
     { title: "Sales", items: sales },
     { title: "Catalogue", items: catalogue },
+    { title: "Stock", items: [{ href: "/app/inventory", label: "Inventory", icon: "archive" }] },
     { title: "Organization", items: org },
     ...platform,
   ];

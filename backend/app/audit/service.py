@@ -79,6 +79,13 @@ ACTIONS: frozenset[str] = frozenset(
         "billing.plan_created",
         "billing.plan_updated",
         "platform.admin_granted",
+        "inventory.warehouse_created",
+        "inventory.warehouse_updated",
+        "inventory.item_created",
+        "inventory.item_updated",
+        "inventory.movement_posted",
+        "inventory.movement_reversed",
+        "inventory.transfer_posted",
     }
 )
 

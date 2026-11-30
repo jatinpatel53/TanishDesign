@@ -546,10 +546,36 @@ def main() -> int:
         body,
     )
 
+    # Inventory (Phase 7.4): a receipt, a refused oversell, and the screens.
+    st, whs = owner.call(
+        "POST", "/api/v1/inventory/warehouses", {"code": f"S{run[-6:].upper()}", "name": "Smoke store"}
+    )
+    st2, itm = owner.call(
+        "POST", "/api/v1/inventory/items", {"sku": f"SMOKE-{run}", "name": "Smoke cable", "unit_code": "m"}
+    )
+    check("create warehouse and stock item", st == 201 and st2 == 201, (whs, itm))
+    if st == 201 and st2 == 201:
+        mv = {"warehouse_id": whs["id"], "item_id": itm["id"], "kind": "receipt", "quantity": "10"}
+        st, posted = owner.call("POST", "/api/v1/inventory/movements", mv)
+        check(
+            "stock receipt updates balance",
+            st == 201 and posted["movements"][0]["balance_after"] == "10.000",
+            posted,
+        )
+        st, body = owner.call(
+            "POST", "/api/v1/inventory/movements", {**mv, "kind": "issue", "quantity": "11"}
+        )
+        check("stock never goes negative", st == 409 and body.get("code") == "insufficient_stock", body)
+        st, _ = other.call("GET", f"/api/v1/inventory/items/{itm['id']}")
+        check("other tenant cannot see our stock", st == 404, st)
+        st, html = owner.call("GET", f"/app/inventory/{itm['id']}")
+        check("stock item page renders", st == 200 and "Stock ledger" in str(html), st)
+
     for path in (
         "/app",
         "/app/members",
         "/app/billing",
+        "/app/inventory",
         "/app/audit",
         "/app/branding",
         "/app/catalogue/import",
