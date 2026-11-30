@@ -24,16 +24,14 @@ down_revision = "0013"
 branch_labels = None
 depends_on = None
 
-UNITS = "'nos','set','m','kg','lot'"
-
 
 def upgrade() -> None:
     op.execute(
-        f"""
+        """
         CREATE TABLE warehouses (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             organization_id UUID NOT NULL REFERENCES organizations(id),
-            code TEXT NOT NULL CHECK (code ~ '^[A-Z0-9][A-Z0-9-]{{0,19}}$'),
+            code TEXT NOT NULL CHECK (code ~ '^[A-Z0-9][A-Z0-9-]{0,19}$'),
             name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
             city TEXT,
             state TEXT,
@@ -51,7 +49,7 @@ def upgrade() -> None:
             product_id UUID REFERENCES products(id),
             sku TEXT NOT NULL CHECK (length(sku) BETWEEN 1 AND 60),
             name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
-            unit_code TEXT NOT NULL CHECK (unit_code IN ({UNITS})),
+            unit_code TEXT NOT NULL CHECK (unit_code IN ('nos','set','m','kg','lot')),
             reorder_level NUMERIC(14,3) CHECK (reorder_level >= 0),
             is_active BOOLEAN NOT NULL DEFAULT true,
             created_by UUID REFERENCES users(id),
@@ -86,7 +84,7 @@ def upgrade() -> None:
             quantity NUMERIC(14,3) NOT NULL CHECK (quantity <> 0),
             balance_after NUMERIC(14,3) NOT NULL,
             unit_cost NUMERIC(18,6) CHECK (unit_cost >= 0),
-            currency_code CHAR(3) CHECK (currency_code ~ '^[A-Z]{{3}}$'),
+            currency_code CHAR(3) CHECK (currency_code ~ '^[A-Z]{3}$'),
             reference TEXT CHECK (length(reference) <= 120),
             note TEXT CHECK (length(note) <= 500),
             transfer_id UUID,

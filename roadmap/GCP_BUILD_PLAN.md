@@ -71,6 +71,16 @@ BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, st
 ## Phase 7 — Billing and entitlements
 Payment adapter, webhook verification and idempotency. **Check-in.**
 
+| Step | Scope | Status |
+|---|---|---|
+| 7.1 | Migration 0013: plans (frozen once active, one default), subscriptions (one current, one open checkout), payment events, payments, with database guards; limits on members (with pending invitations), active projects and documents per month checked on the server (402 `plan_limit_reached`) | **Done** |
+| 7.2 | Provider-neutral payment adapter with a built-in test provider (refused in production); signed webhooks with timestamp tolerance; events stored before processing, duplicates and reused ids rejected; checkout, renewal, failed payment (7-day grace), cancellation at period end; sweep; reconciliation against the provider's records; platform admin API and command-line admin grant | **Done** |
+| 7.3 | Plan & billing screen (plan, usage, plans, test checkout, cancel, payments) and platform console (plans, companies and plan grants, payment messages, reconciliation) | **Done** |
+| 7.4 | Migration 0014: warehouses, stock items, append-only stock ledger with balances kept by a database trigger (never below zero, row-locked), transfers, reversals, idempotency keys; Inventory screens | **Done** |
+| ⏸ | A real payment provider (owner chose "decide later"); the sweep runs from the command line until Cloud Scheduler is set up with hosting (💳, needs approval) | Later |
+| ⏸ | Stock as a BOM price source, reservations, supplier quote and purchase requests (wait for open decision 10 and Phase 8 scope) | Later |
+| ⏳ | **Check-in: Phase 7** | Waiting for owner review |
+
 ## Phase 8 — Hardening and launch (Gate F) 💳
 Staging + production projects; external HTTPS load balancer, Cloud Armor, custom domain; Cloud Monitoring alerts
 and uptime checks; billing budgets; Cloud SQL HA decision; restore drill; load test. **Check-in: Gate F.**

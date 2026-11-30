@@ -273,3 +273,64 @@ Prefix `/api/v1/projects/{id}`. Writers (owner, admin, sales, engineer) change; 
   `primary_color`, `accent_color` (`#RRGGBB`), `contact_email`, `contact_phone`, `address`, `logo_file_id`.
   The logo is a ready stored file with purpose `branding_logo` (PNG or JPEG, 2 MB); otherwise 422 `invalid_logo`.
 
+
+## Plans and billing (Phase 7)
+Limits are checked on the server. Adding a member or invitation, opening or reopening a project, and making a
+document return **402 `plan_limit_reached`** when the plan is full; `details` has `limit` (`members`,
+`active_projects`, `documents_per_month`), `allowed`, `used` and `plan`. Pending invitations count as members;
+projects in `draft`, `active` or `on_hold` count as active; documents count per UTC calendar month. A company
+with no subscription gets the default plan's limits; with no default plan nothing is limited.
+- `GET /api/v1/organization/billing` (any member): `source` (`subscription`, `default_plan`, `unlimited`), `plan`,
+  `subscription`, `open_checkout`, `limits` (`{allowed, used}` each), active `plans`, `payments` (owners and admins
+  only, otherwise null), `provider`, `test_mode`, `trial_available`.
+- `POST /api/v1/organization/billing/subscribe` `{plan_code}` (owner, admin) returns `{billing, checkout_url}`.
+  Free plans and a company's first trial start at once (`checkout_url` null); paid plans open a checkout and
+  start only when the provider confirms payment. 409 `already_on_plan`; 409 `downgrade_at_period_end` when moving
+  from an active paid plan to a free one (cancel instead). A new choice replaces an unfinished checkout.
+- `POST /api/v1/organization/billing/cancel` `{lock_version}` (owner, admin): the plan ends at the end of the
+  period. 409 `subscription_conflict` on a stale lock version.
+- `POST /api/v1/organization/billing/test-checkout/{subscription_id}` `{outcome: paid | failed}`: test provider
+  only, never in production (404). Sends a signed webhook through the normal path.
+- `POST /api/v1/billing/webhooks/{provider}`: no session, no CSRF, body up to 256 KB. The provider adapter checks
+  the signature and its timestamp (test provider: header `X-TSDC-Signature: t=<unix>,v1=<HMAC-SHA256 hex of
+  "t.body">`, 300 s tolerance). 400 with `signature_missing`, `signature_invalid`, `signature_expired`,
+  `payload_invalid` or `event_id_reused` (same event id, different body). Each event is stored before it is
+  processed; a repeat returns 200 `{status: "duplicate"}`. Events for unknown subscriptions or with an amount that
+  does not match the plan are stored as `ignored` for review.
+- Event types (provider-neutral): `checkout.completed`, `invoice.paid`, `invoice.payment_failed` (past due; 7-day
+  grace after the period end), `subscription.cancelled`.
+- `python -m app.billing.admin sweep` (task `billing.sweep`) ends trials, applies cancellations, expires old
+  checkouts and past-due plans after the grace period. `reconcile` compares payments with the provider's records.
+
+## Platform administration (Phase 7)
+Prefix `/api/v1/platform`. Only users with an active `platform_owner` row in `platform_admins`; everyone else
+gets 404. Admins are granted from the command line only: `python -m app.billing.admin grant-admin <email>`
+(`revoke-admin` to remove).
+- `GET /me`; `GET /plans`; `POST /plans` (a draft: code, name, description, currency, price, interval, trial
+  days, limits, sort order); `PATCH /plans/{id}`: price, currency, interval and limits are fixed once a plan is
+  active (409 `plan_frozen`); `status` `active` or `retired` (409 `plan_retired` to reactivate); `is_default`
+  (active plans only; one default; 409 `plan_is_default` before retiring it).
+- `GET /organizations?q=` with plan, subscription and usage; `POST /organizations/{id}/subscription`
+  `{plan_code, days, note}` gives a plan without payment (pilots, partners); it ends after `days`.
+- `GET /payment-events` (latest 100); `GET /billing/reconcile?days=35`.
+
+## Inventory (Phase 7)
+Prefix `/api/v1/inventory`. Any member reads; owner, admin, warehouse and procurement post. Quantities have three
+decimals. Stock changes only by posting a movement; the database refuses anything that would take a warehouse
+below zero (409 `insufficient_stock`) and never lets a movement be edited or deleted.
+- `GET/POST /warehouses` (`code` upper-case letters, digits and `-`, unique per company), `PATCH /warehouses/{id}`
+  (name, city, state, `is_active`; 409 `warehouse_has_stock` when closing one that holds stock).
+- `GET /items?q=&include_inactive=`, `GET /items/{id}`: each item with `on_hand`, `balances` per warehouse and
+  `below_reorder`. `POST /items` `{product_id?, sku, name?, unit_code, reorder_level?}` (a catalogue product the
+  company can see, or a name; 409 `item_exists` for a repeated SKU or product); `PATCH /items/{id}` (name, reorder
+  level, `is_active`).
+- `POST /movements` `{warehouse_id, item_id, kind: receipt | issue | adjustment, quantity, unit_cost?,
+  currency_code?, reference?, note?, idempotency_key?}`: receipts and issues take a positive quantity; adjustments
+  are signed and need a `note`; cost only on receipts.
+- `POST /transfers` `{item_id, from_warehouse_id, to_warehouse_id, quantity, ...}` posts both legs or neither.
+- `POST /movements/{id}/reverse` `{note}` adds a reversal that exactly undoes the movement (both legs for a
+  transfer). 409 `already_reversed`, `cannot_reverse_reversal`, or `insufficient_stock`.
+- Posting endpoints return `{movements, replayed}`; sending the same `idempotency_key` again returns the first
+  result with `replayed: true` instead of posting twice.
+- `GET /movements?item_id=&warehouse_id=&cursor=&limit=` lists the ledger newest first, with the running
+  `balance_after` and `reversed_by_id`.
