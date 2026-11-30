@@ -11,6 +11,9 @@ from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
 from app.audit.router import router as audit_router
 from app.auth.router import router as auth_router
+from app.billing import admin as _billing_tasks  # noqa: F401 - registers billing.sweep
+from app.billing.platform import router as platform_router
+from app.billing.router import router as billing_router
 from app.boms.router import router as boms_router
 from app.catalogue.router import router as catalogue_router
 from app.core.config import get_settings
@@ -85,6 +88,8 @@ def create_app() -> FastAPI:
     app.include_router(engineering_router)
     app.include_router(boms_router)
     app.include_router(documents_router)
+    app.include_router(billing_router)
+    app.include_router(platform_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

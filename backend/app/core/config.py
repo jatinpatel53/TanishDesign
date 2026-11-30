@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     tasks_backend: Literal["inline", "cloud_tasks"] = "inline"
     tasks_queue: str | None = None
 
+    # Payments: only the built-in test provider exists until the owner picks a real one.
+    payment_provider: Literal["test"] = "test"
+    payment_webhook_secret: SecretStr | None = None
+    payment_webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
+
     cors_origins: list[str] = ["http://localhost:3000"]
     public_app_url: str = "http://localhost:3000"
     log_level: str = "INFO"
@@ -57,6 +62,8 @@ class Settings(BaseSettings):
                 raise ValueError("GCP_PROJECT_ID must be set in hosted environments")
             if any("localhost" in o for o in self.cors_origins):
                 raise ValueError("CORS_ORIGINS must not include localhost in hosted environments")
+        if self.app_env == "production" and self.payment_provider == "test":
+            raise ValueError("The test payment provider must not run in production")
         if self.tasks_backend == "cloud_tasks" and not self.tasks_queue:
             raise ValueError("TASKS_QUEUE is required when TASKS_BACKEND=cloud_tasks")
         return self

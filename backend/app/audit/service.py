@@ -71,6 +71,14 @@ ACTIONS: frozenset[str] = frozenset(
         "bom.released",
         "document.generated",
         "branding.updated",
+        "billing.checkout_started",
+        "billing.subscription_started",
+        "billing.subscription_ended",
+        "billing.subscription_cancel_requested",
+        "billing.subscription_granted",
+        "billing.plan_created",
+        "billing.plan_updated",
+        "platform.admin_granted",
     }
 )
 

@@ -21,6 +21,7 @@ from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.audit import record
 from app.auth.deps import DbDep
+from app.billing import entitlements
 from app.boms.router import _get_bom
 from app.crm.projects import WriterDep, _get_project, code
 from app.db.models import (
@@ -147,6 +148,7 @@ def create_document(
     bom, r = _get_bom(db, tenant, p, bom_id)
     if bom.status == "draft":
         raise AppError(409, "bom_not_released", "Release the BOM before making documents")
+    entitlements.check(db, tenant.organization_id, "documents_per_month")
     label, ext, ctype = FORMATS[body.kind]
     filename = clean_filename(
         f"{code(p.number)}-R{r.revision_number}-{label}-{bom.bom_number}.{ext}"

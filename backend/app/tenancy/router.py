@@ -13,6 +13,7 @@ from app.auth.router import me_response
 from app.auth.schemas import MeOut
 from app.auth.sessions import create_session, now, set_session_cookies
 from app.auth.tokens import hash_token, new_token
+from app.billing import entitlements
 from app.db.models import Invitation, Membership, Organization, User
 from app.tenancy.context import ManagerDep, TenantContext, TenantDep
 from app.tenancy.schemas import (
@@ -239,6 +240,7 @@ def create_invitation(
         )
         .values(status="revoked")
     )
+    entitlements.check(db, tenant.organization_id, "members")
     token = new_token()
     inv = Invitation(
         organization_id=tenant.organization_id,

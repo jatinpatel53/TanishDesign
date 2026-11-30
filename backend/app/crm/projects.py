@@ -23,6 +23,7 @@ from app.api.errors import AppError
 from app.audit import record
 from app.auth.deps import DbDep
 from app.auth.sessions import now
+from app.billing import entitlements
 from app.catalogue.visibility import like_pattern
 from app.crm.estimate import estimate
 from app.crm.project_schemas import (
@@ -238,6 +239,7 @@ def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
     db.execute(
         select(Organization.id).where(Organization.id == tenant.organization_id).with_for_update()
     )
+    entitlements.check(db, tenant.organization_id, "active_projects")
     number = (
         db.scalar(
             select(func.max(Project.number)).where(
@@ -300,6 +302,13 @@ def update_project(
         if not name:
             raise AppError(422, "invalid_name", "The project name is required")
         p.name = name
+    reopening = (
+        "status" in changed
+        and p.status not in entitlements.ACTIVE_PROJECT_STATUSES
+        and body.status in entitlements.ACTIVE_PROJECT_STATUSES
+    )
+    if reopening:
+        entitlements.check(db, tenant.organization_id, "active_projects")
     for field in ("system_type", "status", "notes"):
         if field in changed:
             setattr(p, field, getattr(body, field))
