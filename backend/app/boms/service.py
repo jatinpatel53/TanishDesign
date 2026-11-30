@@ -17,7 +17,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.errors import AppError
-from app.boms.schemas import Issue, LinePrice, OfferOption, Totals
+from app.boms.schemas import Issue, LinePrice, OfferOption, Quoted, Totals
 from app.catalogue.visibility import product_visible
 from app.db.models import (
     BomHeader,
@@ -433,6 +433,21 @@ def line_price(bom: BomHeader, v: LineView) -> LinePrice | None:
         valid_to=valid_to,
         captured_at=None,
     )
+
+
+def quoted(v: LineView) -> Quoted | None:
+    if v.snapshot is not None:
+        s = v.snapshot
+        return Quoted(
+            currency_code=s.currency_code,
+            unit_price=s.unit_price,
+            tax_included=bool(s.tax_inputs.get("tax_included", False)),
+            reference=s.source_reference,
+        )
+    src = _source(v)
+    if src is None:
+        return None
+    return Quoted(currency_code=src[0], unit_price=src[1], tax_included=src[2], reference=src[3])
 
 
 def _source(v: LineView) -> tuple[str, Decimal, bool, str | None, datetime | None] | None:

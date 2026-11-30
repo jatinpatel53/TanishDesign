@@ -25,6 +25,7 @@ function navFor(role: string | null): Group[] {
     { href: "/app/sites", label: "Sites", icon: "map" },
   ];
   const org: Item[] = [{ href: "/app/members", label: "Team", icon: "users" }];
+  if (MANAGER_ROLES.has(role)) org.push({ href: "/app/branding", label: "Branding", icon: "file" });
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/audit", label: "Activity log", icon: "activity" });
   return [
     { items: [{ href: "/app", label: "Dashboard", icon: "dashboard", exact: true }] },

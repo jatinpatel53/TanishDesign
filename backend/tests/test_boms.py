@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
-from tests.clients import Client, signup
+from tests.clients import Client, invite, join, signup
 from tests.test_design import _project
 from tests.test_engineering import INVERTER_SPEC, _body, _product, _setup
 
@@ -79,6 +79,9 @@ def test_generate_price_and_release(new_client: Callable[[], Client], clean_db: 
     assert mod["spec_version_id"] == s["mod"][1] and "datasheet v1" in mod["description"]
     assert inv["category_code"] == "string_inverter" and Decimal(inv["quantity"]) == 1
     assert inv["provenance"]["source"] == "string_check"
+    # Before a tax rate is entered the line has no price, but the chosen quote is shown.
+    assert mod["price"] is None and Decimal(mod["quoted"]["unit_price"]) == 11200
+    assert inv["quoted"]["tax_included"] is True
     # The cheapest current offer is chosen to start with; the alternatives are listed.
     assert mod["supplier_offer_id"] == s["mod_offer2"]["id"]
     opts = a.get(f"{P}/{p['id']}/boms/{bom['id']}/lines/{mod['id']}/offers").json()
@@ -221,6 +224,7 @@ def test_manual_lines_currency_and_checks(new_client: Callable[[], Client]) -> N
     pb = _project(b)
     r = b.post(f"{P}/{pb['id']}/revisions/1/boms", {"currency_code": "INR"})
     assert r.status_code == 201 and r.json()["lines"] == []
+    r_b = r.json()
     r = b.c.patch(
         f"{P}/{pb['id']}/boms/{r.json()['id']}",
         json={"lock_version": 1, "notes": "x"},
@@ -229,6 +233,24 @@ def test_manual_lines_currency_and_checks(new_client: Callable[[], Client]) -> N
     assert r.status_code == 200
     r = b.post(f"{P}/{pb['id']}/boms/{bom['id']}/release", {"lock_version": 1})
     assert r.status_code == 404
+    # Org B cannot put our private product on its BOM.
+    r = b.post(
+        f"{P}/{pb['id']}/boms/{r_b['id']}/lines",
+        {
+            "lock_version": 2,
+            "product_id": s["mod"][0],
+            "spec_version_id": s["mod"][1],
+            "quantity": "1",
+        },
+    )
+    assert r.status_code in (404, 422), r.text
+    viewer = join(new_client, invite(a, "v@example.com", "viewer"), "Viewer")
+    assert viewer.get(f"{P}/{p['id']}/boms/{bom['id']}").status_code == 200
+    r = viewer.post(
+        f"{P}/{p['id']}/boms/{bom['id']}/tax",
+        {"lock_version": bom["lock_version"], "tax_rate_percent": "5"},
+    )
+    assert r.status_code == 403
 
 
 @pytest.mark.db

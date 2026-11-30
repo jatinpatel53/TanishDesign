@@ -111,6 +111,15 @@ class LinePrice(BaseModel):
     captured_at: datetime | None
 
 
+class Quoted(BaseModel):
+    """The chosen unit price as quoted, before tax and exchange; shown even while incomplete."""
+
+    currency_code: str
+    unit_price: Decimal
+    tax_included: bool
+    reference: str | None
+
+
 class LineOut(BaseModel):
     id: uuid.UUID
     position: int
@@ -134,6 +143,7 @@ class LineOut(BaseModel):
     fx_rate: Decimal | None
     fx_source: str | None
     notes: str | None
+    quoted: Quoted | None
     price: LinePrice | None
 
 

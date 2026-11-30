@@ -239,3 +239,37 @@ organization only and never include another tenant's data.
 - `GET /api/v1/projects/{id}/string-checks` lists the newest 50 runs of all revisions (summaries);
   `GET .../string-checks/{run_id}` returns one run. Any member can read.
 - Runs are append-only: the database rejects UPDATE and DELETE on `calculation_runs`.
+
+## Bills of materials (Phase 6)
+Prefix `/api/v1/projects/{id}`. Writers (owner, admin, sales, engineer) change; any member reads.
+- `POST /revisions/{n}/boms` `{currency_code?, region_code?, notes?}` builds a draft from the roof layout (module
+  line) and the newest string check of that revision (inverter line). Currency falls back to the project's; 422
+  `currency_required` if neither exists; 409 `bom_draft_exists` if the revision already has a draft.
+- `GET /boms` lists summaries; `GET /boms/{bom_id}` returns the BOM with lines, `quoted` (the chosen unit price as
+  quoted) and `price` (net, tax and gross; null until the tax rate, and exchange rate if needed, are set), totals
+  with `tax_by_rate`, `issues` (each with `code`, `message`, `line_id`, `blocking`) and `editable`.
+- Draft edits all take `lock_version` and return the BOM: `PATCH /boms/{id}`, `POST /boms/{id}/lines`
+  `{product_id, spec_version_id, quantity, unit_code, notes?}`, `PATCH /boms/{id}/lines/{line_id}` (quantity,
+  unit, `spec_version_id`, `price_source` with `supplier_offer_id` or `manual_unit_price` + `manual_currency_code` + `manual_price_reference`,
+  `tax_rate_percent`, `fx_rate` + `fx_source`, notes), `DELETE /boms/{id}/lines/{line_id}?lock_version=`,
+  `POST /boms/{id}/tax` `{tax_rate_percent, category_code?}`, `DELETE /boms/{id}?lock_version=`.
+  409 `bom_conflict` on a stale lock version, 409 `bom_locked` on a released BOM.
+- `GET /boms/{id}/lines/{line_id}/offers` lists the organization's offers for the line's product with dates,
+  lead time, availability and whether each is current.
+- `POST /boms/{id}/release` `{lock_version}`: 422 `bom_has_issues` (details list the blocking issues) or the
+  released BOM. Issue codes: `bom_empty`, `module_missing`, `module_mismatch`, `string_check_missing`,
+  `string_check_not_passed`, `string_check_stale`, `inverter_mismatch`, `line_version_not_approved`,
+  `price_missing`, `fx_rate_missing`, `offer_not_current`, `tax_rate_missing`. Release supersedes the previous
+  released BOM of the revision.
+- `POST /boms/{id}/copy` makes a new draft from a released BOM (409 `bom_draft_exists` if one is open).
+
+## Documents and branding (Phase 6)
+- `POST /api/v1/projects/{id}/boms/{bom_id}/documents` `{kind: proposal_pdf | bom_pdf | bom_xlsx}` (writers)
+  renders from the released BOM's frozen data and returns 201 with the document; 409 `bom_not_released` for a
+  draft. Files are never overwritten; making one again adds a new document.
+- `GET /api/v1/projects/{id}/documents` lists documents; `GET .../documents/{doc_id}/download` returns
+  `{url, filename}`, a short-lived signed URL. Any member.
+- `GET /api/v1/organization/branding` (any member) and `PUT` (owner, admin) with `display_name`,
+  `primary_color`, `accent_color` (`#RRGGBB`), `contact_email`, `contact_phone`, `address`, `logo_file_id`.
+  The logo is a ready stored file with purpose `branding_logo` (PNG or JPEG, 2 MB); otherwise 422 `invalid_logo`.
+

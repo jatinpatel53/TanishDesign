@@ -505,6 +505,16 @@ def main() -> int:
                     st == 200 and "String check" in str(html) and "not a certificate" in str(html),
                     st,
                 )
+                st, boms = owner.call("GET", f"/api/v1/projects/{proj['id']}/boms")
+                check("BOM list starts empty", st == 200 and boms == [], st)
+                st, html = owner.call("GET", f"/app/projects/{proj['id']}/bom")
+                check(
+                    "BOM page renders",
+                    st == 200 and "Build the bill of materials" in str(html),
+                    st,
+                )
+                st, docs = other.call("GET", f"/api/v1/projects/{proj['id']}/documents")
+                check("other tenant cannot list documents", st == 404, st)
     st, html = owner.call("GET", f"/app/customers?q=Smoke+Customer+{run}")
     check("customer list shows customer", st == 200 and f"Smoke Customer {run}" in str(html), st)
     st, text = other.call("GET", "/api/v1/customers/export.csv")
@@ -518,6 +528,7 @@ def main() -> int:
         "/app",
         "/app/members",
         "/app/audit",
+        "/app/branding",
         "/app/catalogue/import",
         "/app/customers/new",
         "/app/projects",

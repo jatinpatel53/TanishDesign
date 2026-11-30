@@ -449,6 +449,20 @@ export default function ProjectWorkspace({ initial, canEdit, canReview }: Props)
           </section>
 
           <section className="card card-body">
+            <div className="flex items-center gap-2">
+              <Icon name="box" className="h-5 w-5 text-teal-600" />
+              <h2 className="section-title">Bill of materials &amp; proposal</h2>
+            </div>
+            <p className="mt-2 text-sm text-slate-600">
+              Price the modules and inverter for {revisionLabel(n)}, release the bill of materials, and make the customer proposal.
+            </p>
+            <Link href={`/app/projects/${p.id}/bom?revision=${n}`} className="btn btn-secondary mt-4 w-full">
+              Open bill of materials
+              <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+          </section>
+
+          <section className="card card-body">
             <h2 className="section-title">Fit with the site</h2>
             <dl className="mt-3 space-y-3 text-sm">
               <div className="flex justify-between gap-3">

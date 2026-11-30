@@ -57,7 +57,16 @@ the `tsdc-engine-batch` Cloud Run Job. Golden vectors need a qualified reviewer.
 
 ## Phase 6 — BOM and documents (Gate E)
 BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, stored in GCS, served by signed URL.
-**Check-in: Gate E.**
+
+| Step | Scope | Status |
+|---|---|---|
+| 6.1 | Migration 0011: BOM numbers per revision, one draft per revision, lines with exact approved datasheet version, quantity, unit, provenance and price choice (supplier offer or typed price), tax rate and exchange rate with source; build from the roof layout and the newest string check | **Done** |
+| 6.2 | Pricing: cheapest current offer in the BOM's currency and region picked to start, alternatives with dates listed, typed prices with a reference; tax and exchange rates never assumed; release checks (approved datasheets, layout and string check match, prices current, rates present) then freezes price snapshots; database guards keep released BOMs and snapshots immutable; new version supersedes on release | **Done** |
+| 6.3 | Migration 0012: append-only `documents`; proposal PDF, BOM PDF and BOM Excel rendered from frozen data only, stored in private GCS (never overwritten), downloaded by signed URL; organization branding (name, logo, colours, contacts) copied into each document | **Done** |
+| 6.4 | Bill of materials screen (build, quantities, prices and alternatives, tax, totals, release checks, history, documents) and Branding screen with preview | **Done** |
+| ⏸ | Files are rendered inside the request (they are small). The `tsdc-export` Cloud Run Job and Cloud Tasks are created with hosting (💳, needs approval); `render_document()` is already shared for that | Later |
+| ⏸ | JNM inventory as a price source waits for the inventory module | Later |
+| ✅ | **Check-in: Gate E** (owner reviews at the end) | |
 
 ## Phase 7 — Billing and entitlements
 Payment adapter, webhook verification and idempotency. **Check-in.**

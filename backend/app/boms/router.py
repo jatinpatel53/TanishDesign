@@ -112,6 +112,7 @@ def _out(db: Session, bom: BomHeader, r: ProjectRevision) -> BomOut:
             fx_rate=v.line.fx_rate,
             fx_source=v.line.fx_source,
             notes=v.line.notes,
+            quoted=svc.quoted(v),
             price=svc.line_price(bom, v),
         )
         for v in views
