@@ -88,6 +88,18 @@ def start(
     current = current_subscription(db, org_id, lock=True)
     if current is not None and current.plan_id == plan.id and current.status != "past_due":
         raise AppError(409, "already_on_plan", "You are already on this plan")
+    if (
+        plan.price_amount == 0
+        and current is not None
+        and current.status == "active"
+        and entitlements.plan_of(db, current).price_amount > 0
+    ):
+        raise AppError(
+            409,
+            "downgrade_at_period_end",
+            "Your current plan is paid until the end of its period. Cancel it instead, and the "
+            "company moves to the free plan when the period ends.",
+        )
     now = datetime.now(UTC)
     # Only one open checkout: a new choice replaces an unfinished one.
     for old in db.scalars(

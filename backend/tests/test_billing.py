@@ -142,6 +142,7 @@ def test_limits_are_enforced_on_the_server(new_client: Callable[[], Client], cle
         "used": 1,
         "plan": "free",
     }
+    assert "allows 1 open project." in r.json()["message"]
     # Closing a project frees the slot; reopening while full is refused.
     assert owner.patch(f"/api/v1/projects/{p1['id']}", {"status": "lost"}).status_code == 200
     assert owner.post("/api/v1/projects", {"site_id": site["id"]}).status_code == 201
@@ -219,6 +220,10 @@ def test_paid_plan_checkout_webhooks_and_reconciliation(
     assert datetime.fromisoformat(
         b["subscription"]["current_period_end"]
     ) == period_end + timedelta(days=30)
+
+    # Moving to the free plan mid-period is refused: cancel instead, and it ends at period end.
+    r = owner.post(f"{B}/subscribe", {"plan_code": "free"})
+    assert r.status_code == 409 and r.json()["code"] == "downgrade_at_period_end"
 
     # Replay protection and signature checks. Nothing is stored for rejected deliveries.
     r = _post_raw(anon, raw, {**h, "X-TSDC-Signature": h["X-TSDC-Signature"][:-2] + "00"})
@@ -304,10 +309,12 @@ def test_trial_cancel_sweep_and_grant(
     s = _setup(new_client, clean_db)
     owner, staff = s["owner"], s["staff"]
     _plan(staff, "studio", "4999", trial_days=14, max_active_projects=20)
+    assert owner.get(B).json()["trial_available"] is True
     b = owner.post(f"{B}/subscribe", {"plan_code": "studio"}).json()
     assert b["checkout_url"] is None
     sub = b["billing"]["subscription"]
     assert sub["status"] == "trialing" and sub["plan_code"] == "studio"
+    assert b["billing"]["trial_available"] is False
     # Only one trial per company: choosing another trial plan later needs payment.
     _plan(staff, "studio-y", "49990", trial_days=14)
     r = owner.post(f"{B}/subscribe", {"plan_code": "studio-y"}).json()

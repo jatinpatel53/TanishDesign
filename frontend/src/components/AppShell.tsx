@@ -13,8 +13,11 @@ import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, MANAGER_ROLES, ROLE_L
 type Item = { href: string; label: string; icon: IconName; exact?: boolean };
 type Group = { title?: string; items: Item[] };
 
-function navFor(role: string | null): Group[] {
-  if (!role) return [{ items: [{ href: "/app", label: "Dashboard", icon: "dashboard", exact: true }] }];
+function navFor(role: string | null, platformAdmin: boolean): Group[] {
+  const platform: Group[] = platformAdmin
+    ? [{ title: "Platform", items: [{ href: "/app/platform", label: "Plans & companies", icon: "shield" }] }]
+    : [];
+  if (!role) return [{ items: [{ href: "/app", label: "Dashboard", icon: "dashboard", exact: true }] }, ...platform];
   const catalogue: Item[] = [{ href: "/app/catalogue", label: "Products", icon: "box", exact: true }];
   if (CATALOGUE_EDITOR_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/import", label: "Import", icon: "upload" });
   if (CATALOGUE_APPROVER_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/review", label: "Review queue", icon: "check" });
@@ -24,7 +27,10 @@ function navFor(role: string | null): Group[] {
     { href: "/app/customers", label: "Customers", icon: "building" },
     { href: "/app/sites", label: "Sites", icon: "map" },
   ];
-  const org: Item[] = [{ href: "/app/members", label: "Team", icon: "users" }];
+  const org: Item[] = [
+    { href: "/app/members", label: "Team", icon: "users" },
+    { href: "/app/billing", label: "Plan & billing", icon: "card" },
+  ];
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/branding", label: "Branding", icon: "file" });
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/audit", label: "Activity log", icon: "activity" });
   return [
@@ -32,6 +38,7 @@ function navFor(role: string | null): Group[] {
     { title: "Sales", items: sales },
     { title: "Catalogue", items: catalogue },
     { title: "Organization", items: org },
+    ...platform,
   ];
 }
 
@@ -45,14 +52,16 @@ function isActive(path: string, item: Item, all: Item[]): boolean {
   return path === item.href || path.startsWith(item.href + "/");
 }
 
-export default function AppShell({ me, children }: { me: Me; children: React.ReactNode }) {
+type ShellProps = { me: Me; platformAdmin?: boolean; children: React.ReactNode };
+
+export default function AppShell({ me, platformAdmin = false, children }: ShellProps) {
   const path = usePathname();
   // The drawer belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === path;
   const setOpen = (v: boolean) => setOpenOn(v ? path : null);
   const active = me.memberships.find((m) => m.organization_id === me.active_organization_id) ?? null;
-  const groups = navFor(active?.role ?? null);
+  const groups = navFor(active?.role ?? null, platformAdmin);
   const all = groups.flatMap((g) => g.items);
   const initials = me.user.full_name
     .split(/\s+/)

@@ -85,6 +85,7 @@ class BillingOut(BaseModel):
     payments: list[PaymentOut] | None
     provider: str
     test_mode: bool
+    trial_available: bool
 
 
 def plan_out(p: Plan) -> PlanOut:
@@ -143,6 +144,7 @@ def billing_out(db: DbDep, org_id: uuid.UUID, *, manager: bool, test_mode: bool)
         payments=payments,
         provider=get_provider().name,
         test_mode=test_mode,
+        trial_available=not service.had_trial(db, org_id),
     )
 
 

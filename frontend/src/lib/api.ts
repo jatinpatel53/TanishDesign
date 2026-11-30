@@ -49,6 +49,17 @@ export async function serverGet<T>(path: string): Promise<T | null> {
   return (await res.json()) as T;
 }
 
+/** True when the signed-in user is a platform administrator (the API answers 404 otherwise). */
+export const isPlatformAdmin = cache(async () => {
+  const jar = await cookies();
+  try {
+    const res = await fetch(`${apiBaseUrl()}/api/v1/platform/me`, { headers: { cookie: jar.toString() }, cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+});
+
 /** The signed-in user, or null. */
 export const getMe = cache(() => serverGet<Me>("/auth/me")); // one lookup per request
 

@@ -524,9 +524,32 @@ def main() -> int:
         st,
     )
 
+    # Plans and billing (Phase 7). The smoke run does not create plans, so only shapes are checked.
+    st, bill = owner.call("GET", "/api/v1/organization/billing")
+    check(
+        "billing summary",
+        st == 200 and isinstance(bill, dict) and set(bill.get("limits", {})) == {
+            "members", "active_projects", "documents_per_month"
+        },
+        st,
+    )
+    st, html = owner.call("GET", "/app/billing")
+    check("billing page renders", st == 200 and "Plan &amp; billing" in str(html), st)
+    st, _ = owner.call("GET", "/api/v1/platform/me")
+    check("platform admin API hidden from tenants", st == 404, st)
+    st, _ = owner.call("GET", "/app/platform")
+    check("platform admin page hidden from tenants", st == 404, st)
+    st, body = other.call("POST", "/api/v1/billing/webhooks/test", {"id": "evt_smoke"})
+    check(
+        "unsigned payment webhook rejected",
+        st == 400 and isinstance(body, dict) and body.get("code") == "signature_missing",
+        body,
+    )
+
     for path in (
         "/app",
         "/app/members",
+        "/app/billing",
         "/app/audit",
         "/app/branding",
         "/app/catalogue/import",

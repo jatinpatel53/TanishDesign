@@ -24,9 +24,9 @@ OPEN_CHECKOUT = ("incomplete",)
 ACTIVE_PROJECT_STATUSES = ("draft", "active", "on_hold")
 
 LIMIT_LABEL = {
-    "members": "team members (including pending invitations)",
-    "active_projects": "open projects",
-    "documents_per_month": "documents this month",
+    "members": ("team member", "team members", " (including pending invitations)"),
+    "active_projects": ("open project", "open projects", ""),
+    "documents_per_month": ("document a month", "documents a month", ""),
 }
 
 
@@ -114,6 +114,11 @@ def usage(db: Session, org_id: uuid.UUID) -> dict[str, int]:
     }
 
 
+def _label(limit: str, n: int) -> str:
+    one, many, note = LIMIT_LABEL[limit]
+    return (one if n == 1 else many) + note
+
+
 def check(db: Session, org_id: uuid.UUID, limit: str, *, adding: int = 1) -> None:
     """Raise 402 plan_limit_reached if adding `adding` more would pass the plan's limit.
 
@@ -132,7 +137,7 @@ def check(db: Session, org_id: uuid.UUID, limit: str, *, adding: int = 1) -> Non
         raise AppError(
             402,
             "plan_limit_reached",
-            f"The {plan} plan allows {allowed} {LIMIT_LABEL[limit]}. "
+            f"The {plan} plan allows {allowed} {_label(limit, allowed)}. "
             "Choose a bigger plan on the Billing page, or free some up.",
             {
                 "limit": limit,
