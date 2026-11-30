@@ -16,6 +16,7 @@ dependencies = [
   "google-cloud-storage>=3.0",
   "openpyxl>=3.1",
   "defusedxml>=0.7",
+  "reportlab>=4.2",
 ]
 
 [project.optional-dependencies]
@@ -52,7 +53,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["google.cloud.*", "openpyxl", "openpyxl.*"]
+module = ["google.cloud.*", "openpyxl", "openpyxl.*", "reportlab", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -421,3 +421,111 @@ class CalculationRun(Base):
     rerun_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("calculation_runs.id"))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
+
+
+class BomHeader(Base):
+    """A bill of materials for one project revision. Released BOMs are frozen by a database
+    trigger; the only change allowed after release is released -> superseded."""
+
+    __tablename__ = "bom_headers"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    project_revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    bom_number: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="draft")
+    currency_code: Mapped[str] = mapped_column(Text)
+    region_code: Mapped[str | None] = mapped_column(Text)
+    calculation_run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    lock_version: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    released_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    supersedes_bom_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bom_headers.id"))
+    totals: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BomLine(Base):
+    __tablename__ = "bom_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    bom_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    position: Mapped[int] = mapped_column(Integer)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    product_specification_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    category_code: Mapped[str] = mapped_column(Text)
+    description_snapshot: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    unit_code: Mapped[str] = mapped_column(Text)
+    hsn_code_snapshot: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(Text)
+    provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    price_source: Mapped[str | None] = mapped_column(Text)
+    supplier_offer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_offers.id"))
+    manual_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    manual_currency_code: Mapped[str | None] = mapped_column(Text)
+    manual_price_reference: Mapped[str | None] = mapped_column(Text)
+    tax_rate_percent: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
+    fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    fx_source: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class BomPriceSnapshot(Base):
+    """The price of one BOM line frozen at release. Append-only (database trigger)."""
+
+    __tablename__ = "bom_price_snapshots"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    bom_line_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    source_type: Mapped[str] = mapped_column(Text)
+    supplier_offer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_offers.id"))
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    currency_code: Mapped[str] = mapped_column(Text)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    tax_rate_percent: Mapped[Decimal | None] = mapped_column(Numeric(7, 4))
+    tax_inputs: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    fx_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    fx_source: Mapped[str | None] = mapped_column(Text)
+    price_valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    captured_at: Mapped[datetime] = _ts()
+
+
+class Document(Base):
+    """A generated file from a released BOM. Immutable once ready or failed (database trigger)."""
+
+    __tablename__ = "documents"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    project_revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    bom_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(Text)
+    object_key: Mapped[str | None] = mapped_column(Text)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    branding: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OrganizationBranding(Base):
+    __tablename__ = "organization_branding"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    display_name: Mapped[str | None] = mapped_column(Text)
+    primary_color: Mapped[str | None] = mapped_column(Text)
+    accent_color: Mapped[str | None] = mapped_column(Text)
+    contact_email: Mapped[str | None] = mapped_column(Text)
+    contact_phone: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    logo_file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stored_files.id"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = _ts()

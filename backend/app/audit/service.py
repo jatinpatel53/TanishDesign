@@ -65,6 +65,12 @@ ACTIONS: frozenset[str] = frozenset(
         "project.revision_released",
         "engineering.string_check_run",
         "engineering.batch_rerun",
+        "bom.created",
+        "bom.line_added",
+        "bom.line_removed",
+        "bom.released",
+        "document.generated",
+        "branding.updated",
     }
 )
 

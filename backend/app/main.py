@@ -11,6 +11,7 @@ from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
 from app.audit.router import router as audit_router
 from app.auth.router import router as auth_router
+from app.boms.router import router as boms_router
 from app.catalogue.router import router as catalogue_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, request_id_var, trace_var
@@ -19,6 +20,7 @@ from app.crm.projects import router as projects_router
 from app.crm.sites import router as sites_router
 from app.dashboard.router import router as dashboard_router
 from app.design.router import router as design_router
+from app.documents.router import router as documents_router
 from app.engineering.router import router as engineering_router
 from app.imports.router import router as imports_router
 from app.sourcing.router import router as sourcing_router
@@ -81,6 +83,8 @@ def create_app() -> FastAPI:
     app.include_router(projects_router)
     app.include_router(design_router)
     app.include_router(engineering_router)
+    app.include_router(boms_router)
+    app.include_router(documents_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

@@ -13,6 +13,10 @@ class MemoryBlobStore:
     def put(self, key: str, data: bytes, content_type: str) -> None:
         self.objects[key] = (data, content_type)
 
+    def write(self, key: str, data: bytes, content_type: str) -> None:
+        assert key not in self.objects, "objects are never overwritten"
+        self.objects[key] = (data, content_type)
+
     def presign_upload(self, key: str, content_type: str, size: int) -> UploadRequest:
         return UploadRequest(
             "PUT",

@@ -41,6 +41,8 @@ class BlobStore(Protocol):
 
     def read_all(self, key: str) -> bytes: ...
 
+    def write(self, key: str, data: bytes, content_type: str) -> None: ...
+
     def delete(self, key: str) -> None: ...
 
 
@@ -113,6 +115,12 @@ class GcsBlobStore:
     def read_all(self, key: str) -> bytes:
         """Whole object. Callers only use this for files whose size the API already verified."""
         return bytes(self._bucket.blob(key).download_as_bytes())
+
+    def write(self, key: str, data: bytes, content_type: str) -> None:
+        """Server-made files (generated documents). Never overwrites an existing object."""
+        self._bucket.blob(key).upload_from_string(
+            data, content_type=content_type, if_generation_match=0
+        )
 
     def delete(self, key: str) -> None:
         from google.api_core.exceptions import NotFound

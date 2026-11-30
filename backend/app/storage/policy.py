@@ -57,6 +57,11 @@ POLICIES: dict[str, Policy] = {
         {"image/png": _is_png, "image/jpeg": _is_jpeg, "image/webp": _is_webp},
         CATALOGUE_WRITERS,
     ),
+    "branding_logo": Policy(
+        2 * MB,
+        {"image/png": _is_png, "image/jpeg": _is_jpeg},
+        frozenset({"owner", "admin"}),
+    ),
     "catalogue_import": Policy(
         20 * MB,
         {"text/csv": _is_text, XLSX: _is_zip},
