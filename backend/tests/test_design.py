@@ -1,15 +1,30 @@
 """Roof layout API: save and reload, locking, capacity from the layout, issues block review,
 roles and tenant isolation."""
 
-from collections.abc import Callable
+import io
+from collections.abc import Callable, Iterator
 
 import pytest
+from PIL import Image
 
+from app.main import app
+from app.storage.blobstore import get_blobstore
 from tests.clients import Client, invite, join, signup
+from tests.fake_blobstore import MemoryBlobStore
 from tests.test_catalogue import MODULE_SPEC
 
 P = "/api/v1/projects"
 C = "/api/v1/catalogue"
+
+
+@pytest.fixture
+def store() -> Iterator[MemoryBlobStore]:
+    mem = MemoryBlobStore()
+    app.dependency_overrides[get_blobstore] = lambda: mem
+    yield mem
+    app.dependency_overrides.pop(get_blobstore, None)
+
+
 MODULE = {"name": "Mono 550", "length_m": 2.278, "width_m": 1.134, "power_w": 550}
 
 
@@ -157,3 +172,64 @@ def test_catalogue_module_uses_approved_datasheet(new_client: Callable[[], Clien
     bad = {**chosen, "product_id": inv["id"], "spec_version_id": inv["versions"][0]["id"]}
     r = owner.c.put(url, json={"lock_version": 2, "design": {"module": bad}}, headers=owner._h())
     assert r.status_code == 422 and r.json()["code"] == "not_a_module"
+
+
+@pytest.mark.db
+def test_satellite_basemap_is_saved_and_checked(new_client: Callable[[], Client]) -> None:
+    a = signup(new_client, "a@example.com", "Org A")
+    p = _project(a)
+    url = f"{P}/{p['id']}/revisions/1/design"
+    pin = {"source": "satellite", "lat": 19.076, "lon": 72.8777, "x": 5.25, "y": -3.1}
+    r = a.c.put(url, json={"lock_version": 1, "design": {"basemap": pin}}, headers=a._h())
+    assert r.status_code == 200, r.text
+    b = a.get(url).json()["design"]["basemap"]
+    assert b["lat"] == 19.076 and b["x"] == 5.25 and b["opacity"] == 1 and not b["locked"]
+    # Older designs have no basemap and still load.
+    assert a.get(url).json()["design"]["roofs"] == []
+    for bad in (
+        {"source": "satellite", "lat": 19.0},
+        {"source": "satellite", "lat": 91, "lon": 72},
+        {"source": "image", "width_m": 30, "aspect": 0.75},
+        {**pin, "opacity": 0},
+    ):
+        r = a.c.put(url, json={"lock_version": 2, "design": {"basemap": bad}}, headers=a._h())
+        assert r.status_code == 422, bad
+
+
+@pytest.mark.db
+def test_image_basemap_must_be_own_site_photo(
+    new_client: Callable[[], Client], store: MemoryBlobStore
+) -> None:
+    a = signup(new_client, "a@example.com", "Org A")
+    b = signup(new_client, "b@example.com", "Org B")
+    p = _project(a)
+    url = f"{P}/{p['id']}/revisions/1/design"
+
+    def photo(cl: Client) -> str:
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 30), (90, 90, 90)).save(buf, "PNG")
+        data = buf.getvalue()
+        r = cl.post(
+            "/api/v1/organization/files",
+            {
+                "purpose": "site_image",
+                "filename": "roof.png",
+                "content_type": "image/png",
+                "size_bytes": len(data),
+            },
+        )
+        assert r.status_code == 201, r.text
+        fid = r.json()["file"]["id"]
+        org = cl.me()["active_organization_id"]
+        store.put(f"org/{org}/site_image/{fid}", data, "image/png")
+        assert cl.post(f"/api/v1/organization/files/{fid}/complete").status_code == 200
+        return fid
+
+    mine, theirs = photo(a), photo(b)
+    img = {"source": "image", "file_id": theirs, "width_m": 30, "aspect": 0.75, "rotation_deg": 12}
+    r = a.c.put(url, json={"lock_version": 1, "design": {"basemap": img}}, headers=a._h())
+    assert r.status_code == 422 and r.json()["code"] == "unknown_site_image"
+    img["file_id"] = mine
+    r = a.c.put(url, json={"lock_version": 1, "design": {"basemap": img}}, headers=a._h())
+    assert r.status_code == 200, r.text
+    assert r.json()["design"]["basemap"]["width_m"] == 30

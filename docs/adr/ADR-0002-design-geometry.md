@@ -30,6 +30,10 @@ reproduce exactly. The engineering engine (Phase 5) will read the same geometry.
   `backend/tests/fixtures/geometry_cases.json` in CI.
 - **Saving never loses work.** A layout that breaks a rule still saves; the problems are returned as
   issues and block sending the revision to engineering review.
+- **Site imagery (added 2026-12).** An optional `basemap` in the document puts imagery under the
+  plan: a satellite pin (latitude, longitude and the plan point it sits on) or an uploaded site photo
+  (file, ground width, aspect, rotation). It does not affect the checks. Satellite tiles are never
+  stored; ground scale is taken on the WGS84 ellipsoid at the pin. See `operations/SITE_IMAGERY.md`.
 
 ## Consequences
 - Plan-view areas of pitched roofs are smaller than the true roof surface; the engine applies the tilt.

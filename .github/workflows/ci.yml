@@ -53,6 +53,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:geometry
+      - run: npm run test:layout
       - run: npm run build
 
   images:

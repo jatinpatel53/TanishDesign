@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:geometry": "node --test scripts/geometry.test.ts"
+    "test:geometry": "node --test scripts/geometry.test.ts",
+    "test:layout": "node --test scripts/layout-tools.test.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

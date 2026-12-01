@@ -27,6 +27,7 @@ from app.db.models import (
     Project,
     ProjectRevision,
     SpecVersion,
+    StoredFile,
 )
 from app.design.analysis import analyse
 from app.design.schemas import DesignIn, DesignOut, DesignPut, ModuleSpec
@@ -116,6 +117,23 @@ def _catalogue_module(db: Session, tenant: TenantContext, d: DesignIn) -> Design
     return d.model_copy(update={"module": module})
 
 
+def _check_basemap(db: Session, tenant: TenantContext, d: DesignIn) -> None:
+    """An uploaded site photo must be one of this company's own, finished uploads."""
+    b = d.basemap
+    if b is None or b.file_id is None:
+        return
+    ok = db.scalar(
+        select(StoredFile.id).where(
+            StoredFile.id == b.file_id,
+            StoredFile.organization_id == tenant.organization_id,
+            StoredFile.purpose == "site_image",
+            StoredFile.status == "ready",
+        )
+    )
+    if ok is None:
+        raise AppError(422, "unknown_site_image", "The site photo was not found. Upload it again.")
+
+
 @router.get("/{project_id}/revisions/{number}/design")
 def get_design(project_id: uuid.UUID, number: int, tenant: TenantDep, db: DbDep) -> DesignOut:
     p = _get_project(db, tenant, project_id)
@@ -140,6 +158,7 @@ def save_design(
             "Someone else saved this revision. Reload to see their changes.",
             details={"current_lock_version": r.lock_version},
         )
+    _check_basemap(db, tenant, body.design)
     design = _catalogue_module(db, tenant, body.design)
     r.design_data = design.model_dump(mode="json")
     r.lock_version += 1

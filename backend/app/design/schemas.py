@@ -8,7 +8,7 @@ catalogue values, which stay exact decimals.
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from app.api.schemas import StrictIn
 
@@ -81,11 +81,43 @@ class RoofIn(StrictIn):
         return v
 
 
+class Basemap(StrictIn):
+    """Imagery traced under the plan. Satellite: a pinned latitude and longitude shown at plan
+    point (x, y); the tiles themselves are never stored (provider terms). Image: an uploaded
+    site photo whose top-left corner is at (x, y), width_m wide on the ground."""
+
+    source: Literal["satellite", "image"]
+    lat: Annotated[float, Field(ge=-85, le=85, allow_inf_nan=False)] | None = None
+    lon: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)] | None = None
+    file_id: uuid.UUID | None = None
+    width_m: (
+        Annotated[float, Field(ge=1, le=2000, allow_inf_nan=False), AfterValidator(_mm)] | None
+    ) = None
+    # Picture height divided by width.
+    aspect: Annotated[float, Field(gt=0.01, le=100, allow_inf_nan=False)] | None = None
+    x: Coord = 0.0
+    y: Coord = 0.0
+    rotation_deg: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)] = 0.0
+    opacity: Annotated[float, Field(ge=0.1, le=1, allow_inf_nan=False)] = 1.0
+    locked: bool = False
+
+    @model_validator(mode="after")
+    def _complete(self) -> "Basemap":
+        if self.source == "satellite" and (self.lat is None or self.lon is None):
+            raise ValueError("satellite imagery needs a latitude and longitude")
+        if self.source == "image" and (
+            self.file_id is None or self.width_m is None or self.aspect is None
+        ):
+            raise ValueError("an uploaded image needs its file, width and aspect")
+        return self
+
+
 class DesignIn(StrictIn):
     schema_version: Literal[1] = 1
     units: Literal["m"] = "m"
     module: ModuleSpec | None = None
     roofs: Annotated[list[RoofIn], Field(max_length=MAX_ROOFS)] = []
+    basemap: Basemap | None = None
 
     @field_validator("roofs")
     @classmethod

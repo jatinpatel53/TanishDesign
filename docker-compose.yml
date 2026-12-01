@@ -65,6 +65,9 @@ services:
     environment:
       PORT: "3000"
       API_BASE_URL: http://api:8000
+      # Satellite view in the roof layout: set both in .env (operations/SITE_IMAGERY.md).
+      IMAGERY_PROVIDER: ${IMAGERY_PROVIDER:-}
+      IMAGERY_API_KEY: ${IMAGERY_API_KEY:-}
     ports: ["3000:3000"]
     depends_on: [api]
 

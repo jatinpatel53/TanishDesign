@@ -84,6 +84,9 @@ services:
     build: { context: frontend }
     environment:
       API_BASE_URL: http://api:8080
+      # Satellite view in the roof layout; empty key = off (operations/SITE_IMAGERY.md).
+      IMAGERY_PROVIDER: ${IMAGERY_PROVIDER:-google}
+      IMAGERY_API_KEY: ${IMAGERY_API_KEY:-}
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       api: { condition: service_healthy }

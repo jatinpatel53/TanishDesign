@@ -62,6 +62,12 @@ POLICIES: dict[str, Policy] = {
         {"image/png": _is_png, "image/jpeg": _is_jpeg},
         frozenset({"owner", "admin"}),
     ),
+    # A drone photo or screenshot traced under a roof layout.
+    "site_image": Policy(
+        15 * MB,
+        {"image/png": _is_png, "image/jpeg": _is_jpeg},
+        frozenset({"owner", "admin", "sales", "engineer"}),
+    ),
     "catalogue_import": Policy(
         20 * MB,
         {"text/csv": _is_text, XLSX: _is_zip},

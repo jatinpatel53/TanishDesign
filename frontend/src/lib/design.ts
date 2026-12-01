@@ -1,4 +1,5 @@
 // The roof layout document (mirrors backend/app/design/schemas.py) and its live checks.
+import type { Basemap } from "@/lib/basemap";
 import { area, autoFill, isSimple, moduleFootprint, moduleIssue, modulesOverlap, polygonsOverlap, type Point, type RoofRules } from "@/lib/geometry";
 
 export type ObstacleKind = "vent" | "water_tank" | "skylight" | "staircase" | "parapet" | "shade" | "other";
@@ -17,7 +18,8 @@ export type RoofDoc = {
   layout: Layout;
   modules: Point[];
 };
-export type DesignDoc = { schema_version: 1; units: "m"; module: ModuleSpec | null; roofs: RoofDoc[] };
+/** basemap: imagery traced under the plan (satellite pin or uploaded photo); absent in older designs. */
+export type DesignDoc = { schema_version: 1; units: "m"; module: ModuleSpec | null; roofs: RoofDoc[]; basemap?: Basemap | null };
 
 export type Issue = { code: string; message: string; roof_id: string | null; obstacle_id: string | null; module_index: number | null };
 export type RoofSummary = { id: string; name: string; area_m2: number; module_count: number; capacity_kwp: number | null };

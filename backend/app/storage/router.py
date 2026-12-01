@@ -21,7 +21,7 @@ from app.tenancy.context import TenantContext, TenantDep
 
 router = APIRouter(prefix="/api/v1/organization/files", tags=["files"])
 BlobStoreDep = Annotated[BlobStore, Depends(get_blobstore)]
-Purpose = Literal["datasheet", "product_image", "catalogue_import", "branding_logo"]
+Purpose = Literal["datasheet", "product_image", "catalogue_import", "branding_logo", "site_image"]
 
 
 class UploadIn(StrictIn):
