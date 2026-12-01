@@ -28,8 +28,33 @@ def test_hosted_env_ok() -> None:
         gcp_project_id="tsdc-dev",
         gcs_emulator_host=None,  # ignore GCS_EMULATOR_HOST from a docker compose environment
         cors_origins=["https://tsdc-web-abc.a.run.app"],
+        public_app_url="https://tsdc-web-abc.a.run.app",
     )
     assert s.is_hosted
+
+
+def test_self_hosted_production() -> None:
+    """ADR-0003: local file storage needs no Google Cloud project; Razorpay live is required."""
+    site = "https://app.example.com"
+    ok = {
+        **BASE,
+        "app_env": "production",
+        "gcs_emulator_host": None,
+        "storage_backend": "local",
+        "cors_origins": [site],
+        "public_app_url": site,
+        "payment_provider": "razorpay",
+        "razorpay_key_id": "rzp_live_FAKE",
+        "razorpay_key_secret": "s",
+        "payment_webhook_secret": "w",
+    }
+    assert Settings(**ok).cookie_secure
+    with pytest.raises(ValidationError, match="PUBLIC_APP_URL"):
+        Settings(**{**ok, "public_app_url": "http://localhost:3000"})
+    with pytest.raises(ValidationError, match="GCP_PROJECT_ID"):
+        Settings(**{**ok, "storage_backend": "gcs"})
+    with pytest.raises(ValidationError, match="test payment provider"):
+        Settings(**{**ok, "payment_provider": "test"})
 
 
 def test_cloud_tasks_requires_queue() -> None:

@@ -30,6 +30,7 @@ from app.inventory.router import router as inventory_router
 from app.jnm.router import router as jnm_router
 from app.procurement.router import router as procurement_router
 from app.sourcing.router import router as sourcing_router
+from app.storage.blobs import router as blobs_router
 from app.storage.router import router as files_router
 from app.tenancy.router import router as tenancy_router
 
@@ -81,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(audit_router)
     app.include_router(dashboard_router)
     app.include_router(files_router)
+    app.include_router(blobs_router)
     app.include_router(catalogue_router)
     app.include_router(imports_router)
     app.include_router(sourcing_router)

@@ -21,3 +21,5 @@ Thumbs.db
 *-sa-key*.json
 service-account*.json
 credentials*.json
+
+backups/

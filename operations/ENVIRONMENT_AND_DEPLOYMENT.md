@@ -1,6 +1,8 @@
 # Environment and Deployment Runbook (Google Cloud)
 
-Hosting decision: `docs/adr/ADR-0001-google-cloud-hosting.md`. One-time project setup: `operations/GCP_SETUP.md`.
+**Current hosting: self-hosted on the owner's PC behind a Cloudflare Tunnel** — see
+`docs/adr/ADR-0003-self-hosting-cloudflare-tunnel.md` and the runbook `operations/SELF_HOSTING.md`.
+The Google Cloud setup below (ADR-0001, `operations/GCP_SETUP.md`) is the later upgrade path.
 
 ## Environments
 | Env | Where | Database | Files |
@@ -24,6 +26,8 @@ API (`backend/app/core/config.py` validates these at start-up; the app refuses t
 | `GCP_PROJECT_ID` | `local-dev` | project ID |
 | `GCS_BUCKET_FILES` | `tsdc-local-files` | `tsdc-<env>-files` |
 | `GCS_EMULATOR_HOST` | `http://gcs:4443` | unset |
+| `STORAGE_BACKEND` | `gcs` (the emulator) | `gcs` on Google Cloud; `local` when self-hosting |
+| `LOCAL_STORAGE_DIR` | unused | self-hosting: `/data/files` (a Docker volume) |
 | `TASKS_BACKEND` | `inline` | `cloud_tasks` |
 | `TASKS_QUEUE` | unset | `tsdc-default` |
 | `CORS_ORIGINS` | `http://localhost:3000` | the `tsdc-web` URL |

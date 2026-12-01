@@ -1,6 +1,6 @@
 # ADR-0001 — Host on Google Cloud, Mumbai (asia-south1)
 
-- **Status:** Accepted (product owner, 2026-11-27)
+- **Status:** Accepted (product owner, 2026-11-27). Hosting part superseded by ADR-0003 (self-hosting) on 2026-12-01; the code keeps Google Cloud support.
 - **Resolves:** Open Decisions Register #4 (cloud provider); partly #5 (data residency: primary region India)
 
 ## Context

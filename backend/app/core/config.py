@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=2, ge=0, le=50)
 
     gcp_project_id: str = "local-dev"
+    # Where uploaded and generated files live: Google Cloud Storage (or its emulator), or a
+    # folder on this machine when self-hosting (ADR-0003). Local files are served by the API
+    # through short-lived signed links, the same way GCS signed URLs work.
+    storage_backend: Literal["gcs", "local"] = "gcs"
+    local_storage_dir: str = "/data/files"
     gcs_bucket_files: str = "tsdc-local-files"
     gcs_emulator_host: str | None = None
     # Emulator URL as the browser sees it (compose: API uses gcs:4443, browser localhost:4443).
@@ -64,8 +69,11 @@ class Settings(BaseSettings):
         if self.is_hosted:
             if self.gcs_emulator_host:
                 raise ValueError("GCS_EMULATOR_HOST must not be set in hosted environments")
-            if self.gcp_project_id == "local-dev":
+            needs_gcp = self.storage_backend == "gcs" or self.tasks_backend == "cloud_tasks"
+            if needs_gcp and self.gcp_project_id == "local-dev":
                 raise ValueError("GCP_PROJECT_ID must be set in hosted environments")
+            if "localhost" in self.public_app_url or not self.public_app_url.startswith("https://"):
+                raise ValueError("PUBLIC_APP_URL must be the https:// site address when hosted")
             if any("localhost" in o for o in self.cors_origins):
                 raise ValueError("CORS_ORIGINS must not include localhost in hosted environments")
         if self.app_env == "production" and self.payment_provider == "test":

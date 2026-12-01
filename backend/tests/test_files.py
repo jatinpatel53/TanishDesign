@@ -240,3 +240,52 @@ def test_gcs_signed_urls_bind_type_size_and_disposition() -> None:
     down = gcs.presign_download("org/1/datasheet/2", "Panel.pdf", "application/pdf")
     assert "response-content-disposition=attachment" in down
     assert "X-Goog-Expires=300" in down
+
+
+def test_local_store_signed_links(tmp_path, new_client) -> None:  # noqa: ANN001
+    """Self-hosting (ADR-0003): the full upload flow against files in a folder."""
+    from app.storage.localstore import LocalBlobStore
+
+    s = get_settings().model_copy(
+        update={"storage_backend": "local", "local_storage_dir": str(tmp_path)}
+    )
+    local = LocalBlobStore(s)
+    app.dependency_overrides[get_blobstore] = lambda: local
+    try:
+        owner = signup(new_client, "local@example.com", "Local Store Co")
+        r = start(owner)
+        assert r.status_code == 201, r.text
+        up = r.json()["upload"]
+        path = up["url"].split("://", 1)[1].split("/", 1)[1]
+        token_path = "/" + path
+        assert up["method"] == "PUT" and token_path.startswith("/api/v1/blobs/")
+        anon = new_client()
+        # wrong type, wrong size, and a tampered token are all refused
+        bad = anon.c.put(token_path, content=PDF, headers={"Content-Type": "image/png"})
+        assert bad.status_code == 422
+        pdf_h = {"Content-Type": "application/pdf"}
+        bad = anon.c.put(token_path, content=PDF + b"x", headers=pdf_h)
+        assert bad.status_code == 422
+        bad = anon.c.put(token_path[:-2] + "AA", content=PDF, headers=pdf_h)
+        assert bad.status_code == 403
+        ok = anon.c.put(token_path, content=PDF, headers=pdf_h)
+        assert ok.status_code == 200, ok.text
+        fid = r.json()["file"]["id"]
+        done = owner.post(f"{FILES}/{fid}/complete")
+        assert done.status_code == 200 and done.json()["status"] == "ready", done.text
+        url = owner.get(f"{FILES}/{fid}").json()["download_url"]
+        dl = anon.c.get("/" + url.split("://", 1)[1].split("/", 1)[1])
+        assert dl.status_code == 200 and dl.content == PDF
+        assert dl.headers["content-disposition"].startswith("attachment;")
+        # an upload token cannot be used to download, and keys cannot escape the folder
+        assert anon.c.get(token_path).status_code == 403
+        with pytest.raises(ValueError):
+            local.path("../outside")
+        # server-made files are never overwritten
+        local.write("org/x/doc", b"a", "text/plain")
+        with pytest.raises(FileExistsError):
+            local.write("org/x/doc", b"b", "text/plain")
+        local.delete("org/x/doc")
+        assert local.stat("org/x/doc") is None
+    finally:
+        app.dependency_overrides.pop(get_blobstore, None)

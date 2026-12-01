@@ -4,7 +4,7 @@
 // with a load balancer routes /api to the API service, this proxy can be removed.
 import { apiBaseUrl } from "@/lib/api";
 
-const FORWARD_REQUEST = ["cookie", "content-type", "x-csrf-token", "user-agent", "x-request-id", "idempotency-key"];
+const FORWARD_REQUEST = ["cookie", "content-type", "x-csrf-token", "user-agent", "x-request-id", "idempotency-key", "x-razorpay-signature", "x-razorpay-event-id"];
 const DROP_RESPONSE = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "set-cookie"]);
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }): Promise<Response> {
@@ -17,7 +17,8 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     const v = req.headers.get(name);
     if (v) headers.set(name, v);
   }
-  const fwd = req.headers.get("x-forwarded-for");
+  // Behind a Cloudflare Tunnel the edge's CF-Connecting-IP is the real visitor address.
+  const fwd = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for");
   if (fwd) headers.set("x-forwarded-for", fwd);
 
   const hasBody = !["GET", "HEAD"].includes(req.method);

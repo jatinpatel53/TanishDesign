@@ -1,0 +1,124 @@
+# Self-hosting on the owner's PC behind a Cloudflare Tunnel (ADR-0003).
+# Start / update:
+#   docker compose -f docker-compose.selfhost.yml --env-file .env.production up -d --build
+# Nothing listens on the network except the web app on 127.0.0.1:8080 (this PC only).
+# The public site reaches the web app only through the tunnel container.
+name: tsdc-prod
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-api: &api
+  image: tsdc-api:prod
+  env_file: [.env.production]
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://tsdc:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@db:5432/tsdc
+    STORAGE_BACKEND: local
+    LOCAL_STORAGE_DIR: /data/files
+    TASKS_BACKEND: inline
+    PUBLIC_APP_URL: ${PUBLIC_APP_URL:?set PUBLIC_APP_URL in .env.production}
+    CORS_ORIGINS: '["${PUBLIC_APP_URL}"]'
+    PAYMENT_PROVIDER: razorpay
+  volumes: [files:/data/files]
+
+services:
+  db:
+    <<: *restart
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tsdc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: tsdc
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsdc -d tsdc"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  files-init:
+    # The API runs as uid 10001; give it the files volume once.
+    image: busybox:1.36
+    command: ["sh", "-c", "chown -R 10001:10001 /data/files"]
+    volumes: [files:/data/files]
+
+  migrate:
+    <<: *api
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: [*api, *restart]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      files-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/readyz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  jobs:
+    # Daily housekeeping, the self-hosted stand-in for Cloud Scheduler: expire unfinished
+    # uploads, end overdue subscriptions and expired checkouts, and compare payments with Razorpay.
+    <<: [*api, *restart]
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          python -m app.jobs cleanup
+          python -m app.billing.admin sweep
+          python -m app.billing.admin reconcile --days 35
+          sleep 86400
+        done
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    <<: *restart
+    image: tsdc-web:prod
+    build: { context: frontend }
+    environment:
+      API_BASE_URL: http://api:8080
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  tunnel:
+    # Cloudflare Tunnel connector. In the Cloudflare dashboard, point the public hostname at
+    # http://web:8080. The token comes from .env.production, entered by the owner.
+    <<: *restart
+    image: cloudflare/cloudflared:2026.11.2
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?paste your tunnel token into .env.production}
+    depends_on: [web]
+
+  backup:
+    # Nightly database dump and file archive into BACKUP_DIR on this PC, kept for
+    # BACKUP_KEEP_DAYS days. Copy that folder off this PC too (see the runbook).
+    <<: *restart
+    image: postgres:16
+    environment:
+      PGHOST: db
+      PGUSER: tsdc
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: tsdc
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-21}
+      TZ: UTC
+    volumes:
+      - files:/data/files:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./operations/selfhost/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  files:

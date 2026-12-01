@@ -84,6 +84,19 @@ Payment adapter, webhook verification and idempotency. **Check-in.**
 | ⏸ | Stock reservations | Later |
 | ⏳ | **Check-in: Phase 7** | Waiting for owner review |
 
-## Phase 8 — Hardening and launch (Gate F) 💳
-Staging + production projects; external HTTPS load balancer, Cloud Armor, custom domain; Cloud Monitoring alerts
-and uptime checks; billing budgets; Cloud SQL HA decision; restore drill; load test. **Check-in: Gate F.**
+## Phase 8 — Hardening and launch (Gate F)
+**Changed by the owner on 2026-12-01 (ADR-0003):** self-host on the owner's PC behind a Cloudflare Tunnel instead
+of Google Cloud. No cloud spend. The Google Cloud plan below stays as the later upgrade path.
+
+| Step | What | Status |
+|---|---|---|
+| 8.1 | `docker-compose.selfhost.yml`: production settings, restart policies, nothing published except 127.0.0.1:8080, tunnel container | **Done** |
+| 8.2 | Local file storage with HMAC-signed links (`STORAGE_BACKEND=local`) | **Done** |
+| 8.3 | Daily jobs container (cleanup, billing sweep, Razorpay reconciliation); nightly backup container | **Done** |
+| 8.4 | Razorpay live: webhook headers pass through the web proxy; owner enters live keys | **Done** (keys: owner) |
+| 8.5 | Runbook `operations/SELF_HOSTING.md`: Windows auto-start, tunnel, backups, restore drill | **Done** |
+| ⏳ | Owner: Cloudflare tunnel + hostname, `.env.production`, Razorpay live webhook; first start; restore drill | Waiting for owner |
+| ⏳ | **Check-in: Gate F** | After the site is live |
+
+Later, on Google Cloud (💳, needs approval): staging + production projects; external HTTPS load balancer, Cloud
+Armor, custom domain; Cloud Monitoring alerts and uptime checks; billing budgets; Cloud SQL HA decision.

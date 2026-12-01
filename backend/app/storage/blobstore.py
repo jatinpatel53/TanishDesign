@@ -167,6 +167,10 @@ class EmulatorBlobStore(GcsBlobStore):
 @lru_cache
 def get_blobstore() -> BlobStore:
     settings = get_settings()
+    if settings.storage_backend == "local":
+        from app.storage.localstore import LocalBlobStore
+
+        return LocalBlobStore(settings)
     if settings.gcs_emulator_host:
         return EmulatorBlobStore(settings)
     return GcsBlobStore(settings)
