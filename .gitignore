@@ -23,3 +23,9 @@ service-account*.json
 credentials*.json
 
 backups/
+
+# Database dumps and local Claude settings
+*.dump
+*.sql.gz
+TSDC-backups/
+.claude/settings.local.json
