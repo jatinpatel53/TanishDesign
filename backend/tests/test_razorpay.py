@@ -251,9 +251,10 @@ def test_razorpay_subscription_lifecycle(
     # A bad signature is refused; the first charge starts the plan; a retry is a duplicate.
     start = datetime.now(UTC)
     assert _send(owner, _charged(sid, ref, 1, start), "evt_1", "wrong").status_code == 400
-    r = _send(owner, _charged(sid, ref, 1, start), "evt_1")
+    first = _charged(sid, ref, 1, start)  # redelivery must send the identical body
+    r = _send(owner, first, "evt_1")
     assert r.json() == {"status": "processed", "event_id": "evt_1"}, r.text
-    assert _send(owner, _charged(sid, ref, 1, start), "evt_1").json()["status"] == "duplicate"
+    assert _send(owner, first, "evt_1").json()["status"] == "duplicate"
     b = owner.get(B).json()
     assert b["subscription"]["status"] == "active" and b["plan"]["code"] == "pro"
     assert b["provider"] == "razorpay" and b["test_mode"] is False
