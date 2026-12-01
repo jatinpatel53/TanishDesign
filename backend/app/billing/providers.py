@@ -1,8 +1,8 @@
 """Payment provider adapters. Billing logic only talks to the PaymentProvider protocol.
 
-Only the built-in test provider exists until the owner chooses a real one (open decision 4).
-A real adapter (Razorpay, Stripe, ...) implements the same four methods and maps its own
-event names onto NormalizedEvent; nothing else in billing changes.
+Two adapters: the built-in test provider (local work and automated tests) and Razorpay
+(open decision 4, chosen by the owner). Each implements the same methods and maps its own
+event names onto NormalizedEvent; the rest of billing never sees provider details.
 """
 
 from __future__ import annotations
@@ -35,9 +35,30 @@ class WebhookRejected(Exception):  # noqa: N818 - reads better at call sites
 
 
 @dataclass(frozen=True)
+class CheckoutPlan:
+    id: uuid.UUID
+    code: str
+    name: str
+    amount: Decimal
+    currency_code: str
+    interval: str  # month | year
+    provider_plan_id: str | None = None  # remembered from an earlier checkout, if any
+
+
+@dataclass(frozen=True)
 class Checkout:
     url: str
     provider_subscription_id: str
+    provider_plan_id: str | None = None  # new provider-side plan to remember
+
+
+class ProviderUnavailable(Exception):  # noqa: N818
+    """The provider's API could not be reached or refused the call."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -68,8 +89,10 @@ class PaymentProvider(Protocol):
     name: str
 
     def create_checkout(
-        self, *, subscription_id: uuid.UUID, amount: Decimal, currency_code: str, return_url: str
+        self, *, subscription_id: uuid.UUID, plan: CheckoutPlan, return_url: str
     ) -> Checkout: ...
+
+    def cancel(self, provider_subscription_id: str, *, at_period_end: bool) -> None: ...
 
     def verify_webhook(
         self, headers: dict[str, str], body: bytes, now: datetime
@@ -105,13 +128,19 @@ class TestProvider:
     ledger: dict[str, ProviderPayment] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
+    cancelled: dict[str, bool] = field(default_factory=dict)  # ref -> at_period_end
+
     def create_checkout(
-        self, *, subscription_id: uuid.UUID, amount: Decimal, currency_code: str, return_url: str
+        self, *, subscription_id: uuid.UUID, plan: CheckoutPlan, return_url: str
     ) -> Checkout:
         ref = f"tsub_{uuid.uuid4().hex[:20]}"
         return Checkout(
             url=f"{return_url}?test_checkout={subscription_id}", provider_subscription_id=ref
         )
+
+    def cancel(self, provider_subscription_id: str, *, at_period_end: bool) -> None:
+        with self._lock:
+            self.cancelled[provider_subscription_id] = at_period_end
 
     def sign(self, body: bytes, at: datetime) -> str:
         t = str(int(at.timestamp()))
@@ -178,6 +207,10 @@ def get_provider() -> PaymentProvider:
         s = get_settings()
         if s.payment_provider == "test":
             _provider = TestProvider(s)
+        elif s.payment_provider == "razorpay":
+            from app.billing.razorpay import RazorpayProvider  # needs the types above
+
+            _provider = RazorpayProvider(s)
     if _provider is None:  # pragma: no cover - Settings only allows known providers
         raise RuntimeError("no payment provider configured")
     return _provider

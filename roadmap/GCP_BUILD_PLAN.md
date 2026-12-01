@@ -77,9 +77,11 @@ Payment adapter, webhook verification and idempotency. **Check-in.**
 | 7.2 | Provider-neutral payment adapter with a built-in test provider (refused in production); signed webhooks with timestamp tolerance; events stored before processing, duplicates and reused ids rejected; checkout, renewal, failed payment (7-day grace), cancellation at period end; sweep; reconciliation against the provider's records; platform admin API and command-line admin grant | **Done** |
 | 7.3 | Plan & billing screen (plan, usage, plans, test checkout, cancel, payments) and platform console (plans, companies and plan grants, payment messages, reconciliation) | **Done** |
 | 7.4 | Migration 0014: warehouses, stock items, append-only stock ledger with balances kept by a database trigger (never below zero, row-locked), transfers, reversals, idempotency keys; Inventory screens | **Done** |
-| ⏸ | A real payment provider (owner chose "decide later"); the sweep runs from the command line until Cloud Scheduler is set up with hosting (💳, needs approval) | Later |
+| 7.6 | Razorpay adapter (owner's choice): Subscriptions API checkout, signed webhooks, cancellation at Razorpay, reconciliation; migration 0016 `provider_plans`. Keys are entered by the owner | **Done** |
+| ⏸ | Live Razorpay webhooks need the app hosted (or a tunnel); the sweep runs from the command line until Cloud Scheduler is set up with hosting (💳, needs approval) | Later |
 | 7.5 | Migration 0015: purchase requests with approval (four eyes for admins), supplier quote requests and recorded prices with a line-by-line comparison, purchase orders (from a quote or direct), receiving into stock through the ledger with received quantities kept by database triggers; Purchasing screens | **Done** |
-| ⏸ | Stock as a BOM price source and stock reservations (wait for open decision 10) | Later |
+| 7.7 | Migration 0017: JNM stock shared only with companies the platform owner allows (grant and revoke, with history); JNM chooses shared items and partner prices; JNM stock as a BOM price source | **Done** |
+| ⏸ | Stock reservations | Later |
 | ⏳ | **Check-in: Phase 7** | Waiting for owner review |
 
 ## Phase 8 — Hardening and launch (Gate F) 💳

@@ -27,6 +27,7 @@ from app.documents.router import router as documents_router
 from app.engineering.router import router as engineering_router
 from app.imports.router import router as imports_router
 from app.inventory.router import router as inventory_router
+from app.jnm.router import router as jnm_router
 from app.procurement.router import router as procurement_router
 from app.sourcing.router import router as sourcing_router
 from app.storage.router import router as files_router
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(platform_router)
     app.include_router(inventory_router)
     app.include_router(procurement_router)
+    app.include_router(jnm_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

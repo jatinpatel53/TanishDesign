@@ -149,7 +149,7 @@ def billing_out(db: DbDep, org_id: uuid.UUID, *, manager: bool, test_mode: bool)
 
 
 def _test_mode(settings: SettingsDep) -> bool:
-    return settings.payment_provider == "test" and settings.app_env != "production"
+    return get_provider().name == "test" and settings.app_env != "production"
 
 
 @router.get("/api/v1/organization/billing")
@@ -202,7 +202,11 @@ class CancelIn(StrictIn):
 @router.post("/api/v1/organization/billing/cancel")
 def cancel(body: CancelIn, tenant: ManagerDep, db: DbDep, settings: SettingsDep) -> BillingOut:
     service.cancel(
-        db, org_id=tenant.organization_id, actor=tenant.user_id, lock_version=body.lock_version
+        db,
+        get_provider(),
+        org_id=tenant.organization_id,
+        actor=tenant.user_id,
+        lock_version=body.lock_version,
     )
     db.commit()
     return billing_out(db, tenant.organization_id, manager=True, test_mode=_test_mode(settings))

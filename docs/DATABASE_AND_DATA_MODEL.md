@@ -22,7 +22,7 @@ product_categories, manufacturers, products, product_specification_versions, pro
 suppliers, supplier_regions, supplier_offers, price_history, tax_rules, currencies, country_standards.
 
 ### Inventory
-warehouses, inventory_items, stock_movements, stock_balances; purchase_requests, quote_requests, purchase_orders (reservations later).
+warehouses, inventory_items, stock_movements, stock_balances; purchase_requests, quote_requests, purchase_orders; jnm_stock_settings, jnm_stock_access (JNM stock shared with allowed companies; reservations later).
 
 ### CRM and project
 customers, customer_contacts, sites, projects, project_revisions, roof_surfaces, roof_obstacles, module_layouts, design_objects.
@@ -31,7 +31,7 @@ customers, customer_contacts, sites, projects, project_revisions, roof_surfaces,
 engineering_rulesets, calculation_runs, calculation_findings, engineering_approvals, bom_headers, bom_lines, bom_price_snapshots.
 
 ### Documents and billing
-documents, plans, subscriptions, payment_events, payments (invoices are the payment provider's; not stored yet).
+documents, plans, subscriptions, provider_plans (Razorpay plan ids), payment_events, payments (invoices are the payment provider's; not stored yet).
 
 ## Product data model
 A `products` row describes stable product identity: manufacturer, category, model/MPN, product status and identifiers.

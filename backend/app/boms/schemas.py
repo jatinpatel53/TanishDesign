@@ -47,8 +47,9 @@ class LinePatchIn(StrictIn):
     quantity: Qty | None = None
     unit_code: Unit | None = None
     spec_version_id: uuid.UUID | None = None
-    price_source: Literal["supplier_offer", "manual"] | None = None
+    price_source: Literal["supplier_offer", "manual", "jnm_inventory"] | None = None
     supplier_offer_id: uuid.UUID | None = None
+    jnm_item_id: uuid.UUID | None = None
     manual_unit_price: Price | None = None
     manual_currency_code: Currency | None = None
     manual_price_reference: str | None = Field(default=None, max_length=200)
@@ -78,6 +79,9 @@ class Issue(BaseModel):
 
 
 class OfferOption(BaseModel):
+    """A supplier offer, or JNM stock (kind jnm_inventory: id is the JNM stock item)."""
+
+    kind: Literal["supplier_offer", "jnm_inventory"] = "supplier_offer"
     id: uuid.UUID
     supplier_name: str
     region_code: str
@@ -92,6 +96,7 @@ class OfferOption(BaseModel):
     source: str
     created_at: datetime
     current: bool
+    on_hand: Decimal | None = None  # JNM stock only
 
 
 class LinePrice(BaseModel):
@@ -136,6 +141,7 @@ class LineOut(BaseModel):
     provenance: dict[str, object]
     price_source: str | None
     supplier_offer_id: uuid.UUID | None
+    jnm_item_id: uuid.UUID | None
     manual_unit_price: Decimal | None
     manual_currency_code: str | None
     manual_price_reference: str | None

@@ -368,3 +368,35 @@ admin, procurement and warehouse receive deliveries. Quantities have three decim
   received`.
 - Web: Stock → **Purchasing** (`/app/purchasing`, tabs for requests and orders), request page with approval and
   the quote comparison, order page with issue, receive, close or cancel, and deliveries.
+
+## Razorpay (Phase 7 follow-up)
+`PAYMENT_PROVIDER=razorpay` with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `PAYMENT_WEBHOOK_SECRET` (the app
+refuses to start without all three; `rzp_live_` keys only in production, and production needs them).
+- Choosing a paid plan creates a Razorpay plan the first time (remembered in `provider_plans`) and a Razorpay
+  subscription with our subscription id in `notes.subscription_ref`; `checkout_url` is Razorpay's hosted
+  `short_url`. Choosing again cancels the old link at Razorpay first.
+- Webhook: `POST /api/v1/billing/webhooks/razorpay`. `X-Razorpay-Signature` (HMAC-SHA256 of the body with the
+  webhook secret) and `X-Razorpay-Event-Id` are required; events older than `RAZORPAY_MAX_EVENT_AGE_HOURS`
+  (72) are refused. `subscription.charged` (first) → `checkout.completed`, later charges → `invoice.paid`,
+  `subscription.pending`/`halted` → `invoice.payment_failed`, `subscription.cancelled`/`completed` →
+  `subscription.cancelled`; other events are stored and ignored. Amounts arrive in paise.
+- Cancelling in the app cancels at Razorpay at the end of the cycle; replacing a plan (new paid plan, trial or a
+  platform grant) cancels the old Razorpay subscription at once. If Razorpay cannot be reached the change is
+  refused with 502 `payment_provider_unavailable` and nothing changes.
+- Reconciliation lists Razorpay payments that belong to an invoice (subscription charges).
+
+## JNM stock (Phase 7 follow-up)
+- `GET /api/v1/jnm-stock/status` → `{available, is_source}` for the active company.
+- `GET /api/v1/jnm-stock?q=&product_id=`: shared, active JNM items linked to a catalogue product, with on-hand
+  totals and the partner price (INR, before tax; `null` = stock only). 403 `jnm_stock_not_granted` without
+  access.
+- JNM's own company (owner or admin) sets `shared` and `partner_price` on `PATCH /api/v1/inventory/items/{id}`
+  (403 `not_jnm_source` elsewhere; 422 `product_required` for items without a catalogue product).
+- Platform (404 for non-admins): `GET /api/v1/platform/jnm-stock` (source, counts, companies, history);
+  `PUT /api/v1/platform/jnm-stock/source {organization_id|null}`; `POST /api/v1/platform/jnm-stock/companies/{id}/grant
+  {note?}` (409 `already_granted`); `POST …/{id}/revoke` (404 `not_granted`). All audited.
+- BOMs: `GET …/lines/{id}/offers` also lists JNM stock (`kind: "jnm_inventory"`, `id` = JNM item, `on_hand`).
+  `PATCH` a line with `{price_source: "jnm_inventory", jnm_item_id}` (422 `unknown_jnm_item`). New lines start
+  on JNM stock when it is in INR, has enough on hand and is cheaper than the best before-tax offer. Issues:
+  `jnm_stock_unavailable` (access revoked or item no longer shared or priced; blocks release) and
+  `jnm_stock_short` (warning). Release freezes the price with `source_type` `jnm_inventory`.

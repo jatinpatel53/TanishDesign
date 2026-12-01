@@ -23,7 +23,7 @@ from app.audit import record
 from app.auth.deps import AuthDep, DbDep
 from app.auth.sessions import AuthContext
 from app.billing import entitlements, service
-from app.billing.providers import get_provider
+from app.billing.providers import ProviderUnavailable, get_provider
 from app.billing.router import PlanOut, SubscriptionOut, plan_out, sub_out
 from app.db.models import Membership, Organization, PaymentEvent, Plan, PlatformAdmin, Subscription
 
@@ -234,6 +234,10 @@ def grant(org_id: uuid.UUID, body: GrantIn, admin: AdminDep, db: DbDep) -> Subsc
         raise AppError(422, "plan_not_available", "That plan is not active")
     current = entitlements.current_subscription(db, org_id, lock=True)
     if current is not None:
+        try:  # a paid plan being replaced must stop charging
+            service.stop_at_provider(get_provider(), current, at_period_end=False)
+        except ProviderUnavailable as e:
+            raise service.unavailable(e) from e
         service._end(db, current, "cancelled", admin.user.id, "replaced_by_grant")
         db.flush()
     now = datetime.now(UTC)

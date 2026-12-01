@@ -13,7 +13,7 @@ import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, MANAGER_ROLES, ROLE_L
 type Item = { href: string; label: string; icon: IconName; exact?: boolean };
 type Group = { title?: string; items: Item[] };
 
-function navFor(role: string | null, platformAdmin: boolean): Group[] {
+function navFor(role: string | null, platformAdmin: boolean, jnmStock: boolean): Group[] {
   const platform: Group[] = platformAdmin
     ? [{ title: "Platform", items: [{ href: "/app/platform", label: "Plans & companies", icon: "shield" }] }]
     : [];
@@ -42,6 +42,7 @@ function navFor(role: string | null, platformAdmin: boolean): Group[] {
       items: [
         { href: "/app/inventory", label: "Inventory", icon: "archive" },
         { href: "/app/purchasing", label: "Purchasing", icon: "cart" },
+        ...(jnmStock ? [{ href: "/app/jnm-stock", label: "JNM stock", icon: "box" as IconName }] : []),
       ],
     },
     { title: "Organization", items: org },
@@ -59,16 +60,16 @@ function isActive(path: string, item: Item, all: Item[]): boolean {
   return path === item.href || path.startsWith(item.href + "/");
 }
 
-type ShellProps = { me: Me; platformAdmin?: boolean; children: React.ReactNode };
+type ShellProps = { me: Me; platformAdmin?: boolean; jnmStock?: boolean; children: React.ReactNode };
 
-export default function AppShell({ me, platformAdmin = false, children }: ShellProps) {
+export default function AppShell({ me, platformAdmin = false, jnmStock = false, children }: ShellProps) {
   const path = usePathname();
   // The drawer belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === path;
   const setOpen = (v: boolean) => setOpenOn(v ? path : null);
   const active = me.memberships.find((m) => m.organization_id === me.active_organization_id) ?? null;
-  const groups = navFor(active?.role ?? null, platformAdmin);
+  const groups = navFor(active?.role ?? null, platformAdmin, jnmStock);
   const all = groups.flatMap((g) => g.items);
   const initials = me.user.full_name
     .split(/\s+/)

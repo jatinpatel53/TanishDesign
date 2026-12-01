@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import JnmAccessPanel from "@/components/jnm/JnmAccessPanel";
 import Icon from "@/components/ui/Icon";
 import {
   type OrgRow,
@@ -15,9 +16,10 @@ import {
   priceLabel,
 } from "@/lib/billing";
 import { type ApiError, apiCall, apiGet, apiPatch, apiPost, describeError } from "@/lib/client";
+import type { PlatformJnm } from "@/lib/jnm";
 
-type Props = { plans: Plan[]; orgs: OrgRow[]; events: PaymentEvent[] };
-type Tab = "plans" | "companies" | "payments";
+type Props = { plans: Plan[]; orgs: OrgRow[]; events: PaymentEvent[]; jnm: PlatformJnm | null };
+type Tab = "plans" | "companies" | "jnm" | "payments";
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
   draft: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -178,7 +180,7 @@ function GrantForm({ org, plans, onDone }: { org: OrgRow; plans: Plan[]; onDone:
   );
 }
 
-export default function PlatformConsole({ plans, orgs: initialOrgs, events }: Props) {
+export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("plans");
   const [busy, setBusy] = useState(false);
@@ -220,6 +222,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events }: Pr
   const tabs: [Tab, string][] = [
     ["plans", "Plans"],
     ["companies", "Companies"],
+    ["jnm", "JNM stock"],
     ["payments", "Payment messages"],
   ];
 
@@ -361,6 +364,8 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events }: Pr
           </div>
         </>
       )}
+
+      {tab === "jnm" && <JnmAccessPanel initial={jnm} />}
 
       {tab === "payments" && (
         <>

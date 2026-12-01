@@ -19,6 +19,8 @@ export type StockItem = {
   unit_code: string;
   reorder_level: string | null;
   is_active: boolean;
+  shared: boolean;
+  partner_price: string | null;
   on_hand: string;
   below_reorder: boolean;
   balances: Balance[];

@@ -18,8 +18,15 @@ from app.api.errors import AppError
 from app.audit import record
 from app.billing import entitlements
 from app.billing.entitlements import CURRENT, current_subscription
-from app.billing.providers import NormalizedEvent, PaymentProvider, WebhookRejected
-from app.db.models import Payment, PaymentEvent, Plan, Subscription
+from app.billing.providers import (
+    CheckoutPlan,
+    NormalizedEvent,
+    PaymentProvider,
+    ProviderUnavailable,
+    WebhookRejected,
+    get_provider,
+)
+from app.db.models import Payment, PaymentEvent, Plan, ProviderPlan, Subscription
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +60,22 @@ def _end(db: Session, sub: Subscription, status: str, actor: uuid.UUID | None, w
         actor_user_id=actor,
         metadata={"status": status, "reason": why},
     )
+
+
+def unavailable(e: ProviderUnavailable) -> AppError:
+    log.warning("payment provider call failed", extra={"detail": e.message})
+    return AppError(
+        502,
+        "payment_provider_unavailable",
+        "The payment provider could not be reached. Nothing was charged; try again shortly.",
+    )
+
+
+def stop_at_provider(provider: PaymentProvider, sub: Subscription, *, at_period_end: bool) -> None:
+    """Tell the provider to stop charging for a subscription we are ending or replacing.
+    Raises ProviderUnavailable; callers decide whether that blocks the change."""
+    if sub.provider == provider.name and sub.provider_subscription_id:
+        provider.cancel(sub.provider_subscription_id, at_period_end=at_period_end)
 
 
 def had_trial(db: Session, org_id: uuid.UUID) -> bool:
@@ -107,12 +130,20 @@ def start(
         .where(Subscription.organization_id == org_id, Subscription.status == "incomplete")
         .with_for_update()
     ):
+        try:  # its payment link must stop working, or the old plan could still be paid
+            stop_at_provider(provider, old, at_period_end=False)
+        except ProviderUnavailable as e:
+            raise unavailable(e) from e
         _end(db, old, "expired", actor, "replaced_by_new_checkout")
     db.flush()
 
     immediate = plan.price_amount == 0 or (plan.trial_days > 0 and not had_trial(db, org_id))
     if immediate:
         if current is not None:
+            try:
+                stop_at_provider(provider, current, at_period_end=False)
+            except ProviderUnavailable as e:
+                raise unavailable(e) from e
             _end(db, current, "cancelled", actor, "plan_changed")
             db.flush()
         trial = plan.price_amount > 0
@@ -152,12 +183,33 @@ def start(
     )
     db.add(sub)
     db.flush()
-    co = provider.create_checkout(
-        subscription_id=sub.id,
-        amount=plan.price_amount,
-        currency_code=plan.currency_code,
-        return_url=return_url,
-    )
+    known = db.scalars(
+        select(ProviderPlan.provider_plan_id).where(
+            ProviderPlan.provider == provider.name, ProviderPlan.plan_id == plan.id
+        )
+    ).first()
+    try:
+        co = provider.create_checkout(
+            subscription_id=sub.id,
+            plan=CheckoutPlan(
+                id=plan.id,
+                code=plan.code,
+                name=plan.name,
+                amount=plan.price_amount,
+                currency_code=plan.currency_code,
+                interval=plan.billing_interval,
+                provider_plan_id=known,
+            ),
+            return_url=return_url,
+        )
+    except ProviderUnavailable as e:
+        raise unavailable(e) from e
+    if co.provider_plan_id and co.provider_plan_id != known:
+        db.execute(
+            insert(ProviderPlan)
+            .values(provider=provider.name, plan_id=plan.id, provider_plan_id=co.provider_plan_id)
+            .on_conflict_do_nothing(index_elements=["provider", "plan_id"])
+        )
     sub.provider = provider.name
     sub.provider_subscription_id = co.provider_subscription_id
     record(
@@ -172,12 +224,23 @@ def start(
     return Started(sub, co.url)
 
 
-def cancel(db: Session, *, org_id: uuid.UUID, actor: uuid.UUID, lock_version: int) -> Subscription:
+def cancel(
+    db: Session,
+    provider: PaymentProvider,
+    *,
+    org_id: uuid.UUID,
+    actor: uuid.UUID,
+    lock_version: int,
+) -> Subscription:
     sub = current_subscription(db, org_id, lock=True)
     if sub is None:
         raise AppError(404, "no_subscription", "There is no subscription to cancel")
     if sub.lock_version != lock_version:
         raise AppError(409, "subscription_conflict", "The subscription changed; reload and retry")
+    try:  # no further charges; access continues to the end of the paid period
+        stop_at_provider(provider, sub, at_period_end=True)
+    except ProviderUnavailable as e:
+        raise unavailable(e) from e
     sub.cancel_at_period_end = True
     sub.lock_version += 1
     record(
@@ -347,6 +410,9 @@ def _apply(
         _payment(db, provider, ev, sub, "captured")
         current = current_subscription(db, sub.organization_id, lock=True)
         if current is not None:
+            # Raises ProviderUnavailable: the event fails and the provider retries it later,
+            # rather than leaving the old plan charging alongside the new one.
+            stop_at_provider(provider, current, at_period_end=False)
             _end(db, current, "cancelled", None, "plan_changed")
             db.flush()
         start_at = ev.period_start or datetime.now(UTC)
@@ -370,7 +436,7 @@ def _apply(
         return "ignored", "unknown_subscription", None
     org = sub.organization_id
     if sub.status not in CURRENT:
-        if ev.type in ("invoice.paid", "invoice.payment_failed"):
+        if ev.type in ("invoice.paid", "invoice.payment_failed") and ev.payment_id:
             _payment(db, provider, ev, sub, "captured" if ev.type == "invoice.paid" else "failed")
         return "ignored", f"subscription_{sub.status}", org
     if ev.type == "invoice.paid":
@@ -382,7 +448,8 @@ def _apply(
         sub.lock_version += 1
         return "processed", None, org
     if ev.type == "invoice.payment_failed":
-        _payment(db, provider, ev, sub, "failed")
+        if ev.payment_id:  # Razorpay may report a failed renewal without the payment itself
+            _payment(db, provider, ev, sub, "failed")
         sub.status = "past_due"
         sub.lock_version += 1
         return "processed", None, org
@@ -395,7 +462,9 @@ def _apply(
 # ---------------------------------------------------------------- housekeeping
 
 
-def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
+def sweep(
+    db: Session, now: datetime | None = None, provider: PaymentProvider | None = None
+) -> dict[str, int]:
     """End subscriptions whose time is up. Run daily (task billing.sweep)."""
     n = now or datetime.now(UTC)
     counts = {"cancelled": 0, "expired": 0, "checkouts_expired": 0}
@@ -406,6 +475,11 @@ def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
     ):
         if sub.status == "incomplete":
             if sub.created_at < n - CHECKOUT_TTL:
+                if sub.provider_subscription_id:
+                    try:  # best effort: the link stops working; a late payment still shows
+                        stop_at_provider(provider or get_provider(), sub, at_period_end=False)
+                    except ProviderUnavailable as e:
+                        log.warning("could not expire checkout at provider", extra={"d": e.message})
                 _end(db, sub, "expired", None, "checkout_not_completed")
                 counts["checkouts_expired"] += 1
         elif sub.cancel_at_period_end and sub.current_period_end <= n:

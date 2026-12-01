@@ -152,6 +152,13 @@ export default function BillingPanel({ billing, canManage, checkoutId }: Props) 
               </div>
             )}
           </div>
+          {!billing.test_mode && (
+            <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              The payment is taken on {billing.provider === "razorpay" ? "Razorpay's" : "the provider's"} secure page. If
+              you closed it before paying, choose the plan again below for a fresh payment link; the old link stops
+              working.
+            </p>
+          )}
           {billing.test_mode && (
             <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
               Test mode: no real payment provider is connected yet, so no money moves. These buttons send the same signed

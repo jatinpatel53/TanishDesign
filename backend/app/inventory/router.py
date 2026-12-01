@@ -33,6 +33,7 @@ from app.db.models import (
     User,
     Warehouse,
 )
+from app.jnm import service as jnm
 from app.tenancy.context import TenantContext, TenantDep, require_role
 
 router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
@@ -169,6 +170,9 @@ class ItemPatch(StrictIn):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=3)
     is_active: bool | None = None
+    # JNM's own company only (owner or admin): show the item to granted companies, and its price.
+    shared: bool | None = None
+    partner_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=6)
 
 
 class BalanceOut(BaseModel):
@@ -186,6 +190,8 @@ class ItemOut(BaseModel):
     unit_code: str
     reorder_level: Decimal | None
     is_active: bool
+    shared: bool
+    partner_price: Decimal | None
     on_hand: Decimal
     below_reorder: bool
     balances: list[BalanceOut]
@@ -230,6 +236,8 @@ def _items_out(db: Session, items: list[InventoryItem]) -> list[ItemOut]:
                 unit_code=i.unit_code,
                 reorder_level=i.reorder_level,
                 is_active=i.is_active,
+                shared=i.shared,
+                partner_price=i.partner_price,
                 on_hand=total,
                 below_reorder=i.reorder_level is not None and total < i.reorder_level,
                 balances=by_item[i.id],
@@ -306,6 +314,21 @@ def update_item(item_id: uuid.UUID, body: ItemPatch, tenant: WriterDep, db: DbDe
     changed = body.model_fields_set
     if "name" in changed and body.name is None:
         raise AppError(422, "invalid_value", "name cannot be empty")
+    if changed & {"shared", "partner_price"}:
+        if not jnm.access(db, tenant.organization_id).is_source:
+            raise AppError(
+                403, "not_jnm_source", "Only JNM's own company can share stock with other companies"
+            )
+        if tenant.role not in ("owner", "admin"):
+            raise AppError(403, "forbidden", "Only an owner or admin can share stock or set prices")
+        if "shared" in changed and body.shared is None:
+            raise AppError(422, "invalid_value", "shared must be true or false")
+        if body.shared and it.product_id is None:
+            raise AppError(
+                422,
+                "product_required",
+                "Only stock items linked to a catalogue product can be shared",
+            )
     for f in changed:
         setattr(it, f, getattr(body, f))
     _audit(db, tenant, "inventory.item_updated", "inventory_item", it.id, fields=sorted(changed))

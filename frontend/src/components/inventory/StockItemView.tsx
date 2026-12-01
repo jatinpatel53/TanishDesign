@@ -16,7 +16,7 @@ import {
   qty,
 } from "@/lib/inventory";
 
-type Props = { item: StockItem; warehouses: Warehouse[]; ledger: MovementPage; canEdit: boolean };
+type Props = { item: StockItem; warehouses: Warehouse[]; ledger: MovementPage; canEdit: boolean; canShare?: boolean };
 type Action = "receipt" | "issue" | "transfer" | "adjustment";
 
 const ACTIONS: [Action, string, string][] = [
@@ -161,7 +161,7 @@ function signed(v: string): string {
   return `${n > 0 ? "+" : ""}${qty(v)}`;
 }
 
-export default function StockItemView({ item, warehouses, ledger, canEdit }: Props) {
+export default function StockItemView({ item, warehouses, ledger, canEdit, canShare = false }: Props) {
   const router = useRouter();
   const [rows, setRows] = useState<Movement[]>(ledger.items);
   const [cursor, setCursor] = useState(ledger.next_cursor);
@@ -171,6 +171,8 @@ export default function StockItemView({ item, warehouses, ledger, canEdit }: Pro
   const [reversing, setReversing] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [reorder, setReorder] = useState(item.reorder_level === null ? "" : String(Number(item.reorder_level)));
+  const [shared, setShared] = useState(item.shared);
+  const [price, setPrice] = useState(item.partner_price === null ? "" : String(Number(item.partner_price)));
   const unit = UNIT_LABEL[item.unit_code] ?? item.unit_code;
 
   // A refresh brings a new first page: start the list again from it.
@@ -198,12 +200,16 @@ export default function StockItemView({ item, warehouses, ledger, canEdit }: Pro
     router.refresh();
   }
 
-  async function saveItem(body: Record<string, unknown>, msg: string) {
+  async function saveItem(body: Record<string, unknown>, msg: string): Promise<boolean> {
     const res = await apiPatch<StockItem>(`/inventory/items/${item.id}`, body);
-    if (!res.ok) return setError(describeError(res.error));
+    if (!res.ok) {
+      setError(describeError(res.error));
+      return false;
+    }
     setError(null);
     setNotice(msg);
     router.refresh();
+    return true;
   }
 
   return (
@@ -248,6 +254,45 @@ export default function StockItemView({ item, warehouses, ledger, canEdit }: Pro
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveItem({ is_active: !item.is_active }, item.is_active ? "Item archived." : "Item restored.")}>
                 {item.is_active ? "Archive item" : "Restore item"}
               </button>
+            </div>
+          )}
+          {canShare && (
+            <div className="space-y-2 border-t border-slate-100 pt-4" aria-label="JNM stock sharing">
+              <p className="text-sm font-semibold text-slate-900">JNM stock for partners</p>
+              {item.product_id === null ? (
+                <p className="text-sm text-slate-500">Only items linked to a catalogue product can be shared, so partners&apos; bills of materials can match them.</p>
+              ) : (
+                <>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={shared}
+                      onChange={async (e) => {
+                        const on = e.target.checked;
+                        setShared(on);
+                        if (!(await saveItem({ shared: on }, on ? "Shared: allowed companies now see this item." : "No longer shared with other companies."))) setShared(!on);
+                      }}
+                    />
+                    Show to companies allowed JNM stock
+                  </label>
+                  <label className="field-label">
+                    Partner price (INR per {unit}, before tax)
+                    <span className="mt-1 flex gap-2">
+                      <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Not set" className="input mt-0" />
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => saveItem({ partner_price: price.trim() || null }, "Partner price saved.")}>
+                        Save
+                      </button>
+                    </span>
+                  </label>
+                  <p className="text-xs text-slate-500">
+                    {shared
+                      ? item.partner_price === null
+                        ? "Shown as stock only. Set a price so partners can price bills of materials from it."
+                        : "Partners see the quantity on hand and this price."
+                      : "Not shown to anyone outside your company."}
+                  </p>
+                </>
+              )}
             </div>
           )}
         </section>

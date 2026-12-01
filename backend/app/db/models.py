@@ -475,6 +475,7 @@ class BomLine(Base):
     provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     price_source: Mapped[str | None] = mapped_column(Text)
     supplier_offer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_offers.id"))
+    jnm_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("inventory_items.id"))
     manual_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     manual_currency_code: Mapped[str | None] = mapped_column(Text)
     manual_price_reference: Mapped[str | None] = mapped_column(Text)
@@ -593,6 +594,18 @@ class Subscription(Base):
     lock_version: Mapped[int] = mapped_column(Integer, server_default="1")
 
 
+class ProviderPlan(Base):
+    """A payment provider's own plan id for one of our plans (Razorpay needs one per plan).
+    Our plans are frozen once active, so the mapping never changes; rows are never edited."""
+
+    __tablename__ = "provider_plans"
+    id: Mapped[uuid.UUID] = _pk()
+    provider: Mapped[str] = mapped_column(Text)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plans.id"))
+    provider_plan_id: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = _ts()
+
+
 class PaymentEvent(Base):
     """A webhook as received. Stored before processing; outcome is recorded once."""
 
@@ -654,9 +667,35 @@ class InventoryItem(Base):
     unit_code: Mapped[str] = mapped_column(Text)
     reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # JNM source company only: shown to companies granted JNM stock, at this price (INR, pre-tax).
+    shared: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    partner_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+class JnmStockSettings(Base):
+    """Single row: which company's stock is JNM stock."""
+
+    __tablename__ = "jnm_stock_settings"
+    id: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
+    source_organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = _ts()
+
+
+class JnmStockAccess(Base):
+    """A company allowed to see JNM stock. Revoked, never deleted."""
+
+    __tablename__ = "jnm_stock_access"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    granted_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    granted_at: Mapped[datetime] = _ts()
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StockBalance(Base):

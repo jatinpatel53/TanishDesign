@@ -1,7 +1,8 @@
 # Phase 7 check-in: billing, entitlements, inventory and purchasing
 
-Status: **waiting for the owner's review.** Nothing was created or changed on Google Cloud, and no real payment
-provider is connected (the owner chose "decide later"), so no money can move.
+Status: **waiting for the owner's review.** Nothing was created or changed on Google Cloud. On 1 Dec 2026 the owner
+chose **Razorpay** and decided that **JNM stock is visible only to companies the owner allows**; both are built
+(§11). No Razorpay keys are in the code or the repository: the owner enters them, so no money moves until then.
 
 ## 1. Scope completed
 | Requirement (prompts/07) | Where |
@@ -40,7 +41,11 @@ provider is connected (the owner chose "decide later"), so no money can move.
 - `0015`: purchase_requests and lines, quote_requests and quote_lines, purchase_orders and lines, and
   `stock_movements.purchase_order_line_id`; triggers for allowed status changes, draft-only line edits, quote
   lines on their own request, and receipts that keep each order line's received quantity equal to the ledger.
-- All three tested up, down and up again. Head is `0015`; `/readyz` reports it.
+- `0016`: `provider_plans` (Razorpay plan id per plan of ours; never changed or deleted).
+- `0017`: `jnm_stock_settings` (which company is JNM), `jnm_stock_access` (grants, revoked but never deleted,
+  one open grant per company), `inventory_items.shared` and `partner_price`, `bom_lines.jnm_item_id` and the
+  `jnm_inventory` price source.
+- All tested up, down and up again. Head is `0017`; `/readyz` reports it.
 
 ## 4. API and screens
 Full list in `API_CONVENTIONS.md`. Screens: Organization → Plan & billing; Stock → Inventory (list, warehouses,
@@ -91,8 +96,8 @@ movements carry no personal data. Purchasing: other companies get 404 for reques
 another company's items, suppliers or warehouses; supplier quotes stay private to the company.
 
 ## 7. Known limits and risks
-- **No real payment provider.** Choosing one (Razorpay, Stripe, Cashfree, …) means adding one adapter class and
-  its webhook secret; domain logic does not change. Until then customers cannot actually pay.
+- **Razorpay is built but not yet tried against Razorpay itself.** Tests use a mocked Razorpay API. A real test
+  payment needs the owner's test-mode keys and a public webhook URL (hosting, or a tunnel for a local try).
 - The test provider's ledger is in memory: reconciliation with it is only meaningful within one API process.
 - Changing from one paid plan to another starts the new plan when it is paid; the old plan ends then, with no
   proration or credit. Moving to a free plan is done by cancelling.
@@ -100,8 +105,9 @@ another company's items, suppliers or warehouses; supplier quotes stay private t
 - The sweep (trial end, cancellations, past-due expiry) runs from the command line; Cloud Scheduler needs
   hosting approval.
 - Plans are not created automatically. Until a platform owner makes an active default plan, no limits apply.
-- **Stock is not yet a BOM price source**, and there are no reservations: open decision 10 (who sees JNM stock)
-  decides how it should work.
+- JNM stock matches BOM lines by catalogue product, so JNM's items must use products from the shared (global)
+  catalogue; an item linked to JNM's private product will show in the JNM stock list but never match a partner's
+  BOM line. Partner prices are INR before tax. No reservations: two partners can plan on the same stock.
 - Purchasing is basic: quotes are typed in by the buyer (no email to suppliers), totals are before tax (no GST
   lines), no PDF purchase order yet, one currency per comparison, and a recorded quote does not update the
   supplier price list on its own.
@@ -118,11 +124,43 @@ To use the platform console, register a user, then run
 - [x] Reconciliation (tested)
 - [x] Billing page and platform console (browser run)
 - [x] Inventory with append-only ledger and transactional, never-negative balances (tested, including concurrency)
-- [ ] A real payment provider (owner decision)
+- [x] A real payment provider: Razorpay (tested against a mocked Razorpay API; the owner enters keys)
 - [x] Supplier quote and purchase requests, purchase orders and receiving (tested, browser run)
-- [ ] Stock as a BOM price source and reservations (open decision 10)
+- [x] JNM stock shared only with allowed companies, and as a BOM price source (tested, browser run)
+- [ ] Stock reservations (later)
 - [ ] Owner review of the screens
 
 ## 10. Commits and next phase
 Local commits: step 7.1/7.2, step 7.3, step 7.4, docs, step 7.5. Phase 8 (hardening and launch, Gate F) creates real
 Google Cloud projects and costs money, so it needs this check-in accepted and explicit approval for the spend.
+
+## 11. Owner decisions of 1 Dec 2026 (built after the first check-in)
+**Razorpay** (`app/billing/razorpay.py`, migration 0016). Choosing a paid plan opens Razorpay's hosted payment
+page; the plan starts when Razorpay's signed webhook confirms the first charge, renewals move the period on, failed
+renewals put the company past due, and cancelling stops charges at Razorpay at the end of the cycle. Replacing a
+plan cancels the old Razorpay subscription so nobody is charged twice; if Razorpay cannot be reached the change is
+refused and nothing changes. Reconciliation reads Razorpay's payments. Tests: `tests/test_razorpay.py` (4).
+
+To try it (owner only, nothing here enters keys):
+1. In the Razorpay dashboard, switch to **Test mode**, open Account & Settings → API keys, and generate a key.
+2. Add a webhook (Account & Settings → Webhooks) for `https://<your app address>/api/v1/billing/webhooks/razorpay`
+   with the events `subscription.charged`, `subscription.pending`, `subscription.halted`,
+   `subscription.cancelled`, `subscription.completed`, and type a secret of your own.
+3. Put `PAYMENT_PROVIDER=razorpay`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `PAYMENT_WEBHOOK_SECRET` in
+   `.env` (never committed) and restart. Razorpay can only reach the webhook once the app is hosted (Phase 8) or
+   through a tunnel.
+
+**JNM stock** (`app/jnm/`, migration 0017). In Plans & companies → JNM stock, the platform owner names JNM's
+company and allows or removes each company (with a note and full history; every change is audited). In JNM's
+company, an owner or admin ticks "Show to companies allowed JNM stock" and sets a partner price on each stock
+item. Allowed companies get a "JNM stock" menu entry with on-hand quantities and prices, and see JNM stock in the
+BOM price picker; a new BOM line starts on JNM stock when it has enough and is cheaper than the best before-tax
+offer. Removing access makes those draft lines ask for another price before release; released BOMs keep their
+frozen price. Tests: `tests/test_jnm_stock.py`.
+
+Also fixed: the BOM table was slightly wider than its card, which hid the remove-line button and cut off the
+price picker on a laptop screen.
+
+Checks after this work: `pytest` 217 passed, 1 skipped (218 on the PC with the storage test); ruff, mypy, tsc,
+eslint and build clean; smoke 104 checks; browser run (platform grant, sharing an item, partner's JNM stock page
+on desktop and phone, BOM price picker) with no console errors and no sideways scrolling.

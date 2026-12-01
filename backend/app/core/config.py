@@ -30,10 +30,16 @@ class Settings(BaseSettings):
     tasks_backend: Literal["inline", "cloud_tasks"] = "inline"
     tasks_queue: str | None = None
 
-    # Payments: only the built-in test provider exists until the owner picks a real one.
-    payment_provider: Literal["test"] = "test"
+    # Payments: "test" is the built-in provider for local work; "razorpay" is the real one
+    # (open decision 4). Razorpay keys are entered by the owner, never committed.
+    payment_provider: Literal["test", "razorpay"] = "test"
     payment_webhook_secret: SecretStr | None = None
     payment_webhook_tolerance_seconds: int = Field(default=300, ge=30, le=3600)
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: SecretStr | None = None
+    razorpay_api_base: str = "https://api.razorpay.com/v1"
+    # Razorpay retries a failed webhook for about a day; older deliveries are refused.
+    razorpay_max_event_age_hours: int = Field(default=72, ge=1, le=168)
 
     cors_origins: list[str] = ["http://localhost:3000"]
     public_app_url: str = "http://localhost:3000"
@@ -64,6 +70,23 @@ class Settings(BaseSettings):
                 raise ValueError("CORS_ORIGINS must not include localhost in hosted environments")
         if self.app_env == "production" and self.payment_provider == "test":
             raise ValueError("The test payment provider must not run in production")
+        if self.payment_provider == "razorpay":
+            missing = [
+                n
+                for n, v in (
+                    ("RAZORPAY_KEY_ID", self.razorpay_key_id),
+                    ("RAZORPAY_KEY_SECRET", self.razorpay_key_secret),
+                    ("PAYMENT_WEBHOOK_SECRET", self.payment_webhook_secret),
+                )
+                if not v
+            ]
+            if missing:
+                raise ValueError(f"PAYMENT_PROVIDER=razorpay needs {', '.join(missing)}")
+            live = (self.razorpay_key_id or "").startswith("rzp_live_")
+            if live and self.app_env != "production":
+                raise ValueError("Razorpay live keys may only be used in production")
+            if self.app_env == "production" and not live:
+                raise ValueError("Production needs Razorpay live keys (rzp_live_...)")
         if self.tasks_backend == "cloud_tasks" and not self.tasks_queue:
             raise ValueError("TASKS_QUEUE is required when TASKS_BACKEND=cloud_tasks")
         return self

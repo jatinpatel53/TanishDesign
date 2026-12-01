@@ -58,7 +58,8 @@ function OfferPicker({ base, line, bom, onSaved, onClose }: { base: string; line
     } else setError(describeError(r.error));
   }
 
-  const priceCurrency = line.price?.currency_code ?? (line.price_source === "manual" ? line.manual_currency_code : offers?.find((o) => o.id === line.supplier_offer_id)?.currency_code);
+  const chosenId = line.price_source === "jnm_inventory" ? line.jnm_item_id : line.supplier_offer_id;
+  const priceCurrency = line.price?.currency_code ?? (line.price_source === "manual" ? line.manual_currency_code : offers?.find((o) => o.id === chosenId)?.currency_code);
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
       <div className="flex items-center justify-between">
@@ -67,7 +68,7 @@ function OfferPicker({ base, line, bom, onSaved, onClose }: { base: string; line
       </div>
       {error && <p className="alert-error">{error}</p>}
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Supplier offers</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Supplier offers{offers?.some((o) => o.kind === "jnm_inventory") ? " and JNM stock" : ""}</p>
         {offers === null ? (
           <p className="py-2 text-sm text-slate-500">Loading…</p>
         ) : offers.length === 0 ? (
@@ -75,9 +76,22 @@ function OfferPicker({ base, line, bom, onSaved, onClose }: { base: string; line
         ) : (
           <ul className="mt-1 divide-y divide-slate-200 overflow-hidden rounded-md bg-white ring-1 ring-slate-200">
             {offers.map((o) => {
-              const chosen = line.price_source === "supplier_offer" && line.supplier_offer_id === o.id;
+              const jnm = o.kind === "jnm_inventory";
+              const chosen = line.price_source === o.kind && chosenId === o.id;
+              const short = jnm && o.on_hand !== null && Number(o.on_hand) < Number(line.quantity);
               return (
-                <li key={o.id} className={`flex flex-wrap items-center gap-3 px-3 py-2 text-sm ${chosen ? "bg-brand-soft/40" : ""}`}>
+                <li key={`${o.kind}:${o.id}`} className={`flex flex-wrap items-center gap-3 px-3 py-2 text-sm ${chosen ? "bg-brand-soft/40" : ""}`}>
+                  {jnm ? (
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-slate-900">
+                        <span className="mr-1.5 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-semibold text-brand-dark">JNM stock</span>
+                        {o.currency_code} {money(o.unit_price)} before tax
+                      </p>
+                      <p className={`text-xs ${short ? "text-amber-700" : "text-slate-500"}`}>
+                        {o.source} · {qty(o.on_hand ?? "0")} on hand{short ? `, ${qty(line.quantity)} needed` : ""}
+                      </p>
+                    </div>
+                  ) : (
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-slate-900">{o.supplier_name} · {o.currency_code} {money(o.unit_price)}{o.tax_included ? " incl. tax" : ""}</p>
                     <p className="text-xs text-slate-500">
@@ -87,10 +101,18 @@ function OfferPicker({ base, line, bom, onSaved, onClose }: { base: string; line
                       {!o.current && " · starts later"}
                     </p>
                   </div>
+                  )}
                   {chosen ? (
                     <span className="text-xs font-semibold text-emerald-700">Chosen</span>
                   ) : (
-                    <button type="button" disabled={!o.current} onClick={() => save({ price_source: "supplier_offer", supplier_offer_id: o.id })} className="btn btn-secondary btn-sm">Use</button>
+                    <button
+                      type="button"
+                      disabled={!o.current}
+                      onClick={() => save(jnm ? { price_source: "jnm_inventory", jnm_item_id: o.id } : { price_source: "supplier_offer", supplier_offer_id: o.id })}
+                      className="btn btn-secondary btn-sm"
+                    >
+                      Use
+                    </button>
                   )}
                 </li>
               );
@@ -103,7 +125,7 @@ function OfferPicker({ base, line, bom, onSaved, onClose }: { base: string; line
           e.preventDefault();
           save({ price_source: "manual", manual_unit_price: manual.price, manual_currency_code: manual.currency, manual_price_reference: manual.ref || null });
         }}
-        className="grid gap-2 sm:grid-cols-[1fr_6rem_2fr_auto] sm:items-end"
+        className="grid gap-2 md:grid-cols-[1fr_6rem_2fr_auto] md:items-end"
       >
         <label><span className="field-label text-xs">Typed unit price</span><input required inputMode="decimal" value={manual.price} onChange={(e) => setManual({ ...manual, price: e.target.value })} className="input" /></label>
         <label><span className="field-label text-xs">Currency</span><input required maxLength={3} value={manual.currency} onChange={(e) => setManual({ ...manual, currency: e.target.value.toUpperCase() })} className="input" /></label>
@@ -326,7 +348,7 @@ export default function BomEditor(props: Props) {
           )}
           {error && <p className="alert-error mx-5 mt-4">{error}</p>}
           <div className="overflow-x-auto">
-            <table className="data-table">
+            <table className="data-table [&_td]:px-3 [&_th]:px-3">
               <thead>
                 <tr>
                   <th>#</th>
@@ -459,13 +481,13 @@ function LineRow({ ln, bom, editable, pricing, onPrice, onPatch, onDelete, picke
           {p ? (
             <>
               <p>{bom.currency_code} {money(p.unit_net)} <span className="text-xs text-slate-500">/ {ln.unit_code}</span></p>
-              <p className="max-w-44 truncate text-xs text-slate-500" title={p.reference ?? ""}>{p.reference}{p.tax_included ? " · incl. tax" : ""}{p.fx_rate ? ` · ${p.currency_code} @ ${Number(p.fx_rate)}` : ""}</p>
+              <p className="max-w-40 truncate text-xs text-slate-500" title={p.reference ?? ""}>{p.reference}{p.tax_included ? " · incl. tax" : ""}{p.fx_rate ? ` · ${p.currency_code} @ ${Number(p.fx_rate)}` : ""}</p>
             </>
           ) : (
             ln.quoted ? (
               <>
                 <p>{ln.quoted.currency_code} {money(ln.quoted.unit_price)} <span className="text-xs text-slate-500">/ {ln.unit_code}{ln.quoted.tax_included ? " incl. tax" : ""}</span></p>
-                <p className="max-w-44 truncate text-xs text-slate-500" title={ln.quoted.reference ?? ""}>{ln.quoted.reference}</p>
+                <p className="max-w-40 truncate text-xs text-slate-500" title={ln.quoted.reference ?? ""}>{ln.quoted.reference}</p>
               </>
             ) : (
               <p className="text-xs text-amber-700">No price chosen</p>
@@ -486,7 +508,7 @@ function LineRow({ ln, bom, editable, pricing, onPrice, onPatch, onDelete, picke
         )}
       </tr>
       {pricing && editable && (
-        <tr><td colSpan={7} className="bg-white">{picker}</td></tr>
+        <tr><td colSpan={7} className="bg-white"><div className="w-0 min-w-full">{picker}</div></td></tr>
       )}
     </>
   );

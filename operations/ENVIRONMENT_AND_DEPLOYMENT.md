@@ -29,7 +29,9 @@ API (`backend/app/core/config.py` validates these at start-up; the app refuses t
 | `CORS_ORIGINS` | `http://localhost:3000` | the `tsdc-web` URL |
 | `PUBLIC_APP_URL` | `http://localhost:3000` | the `tsdc-web` URL / custom domain |
 | `LOG_LEVEL` | `INFO` | `INFO` |
-| `EMAIL_PROVIDER_*`, `PAYMENT_PROVIDER_*` | later phases | Secret Manager |
+| `PAYMENT_PROVIDER` | `test` (or `razorpay` with test keys) | `razorpay` |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET` | unset, or the owner's `rzp_test_` keys in `.env` | Secret Manager (`rzp_live_` keys only in production) |
+| `EMAIL_PROVIDER_*` | later phases | Secret Manager |
 
 Web (`frontend/`): `API_BASE_URL` (server-side calls), `NEXT_PUBLIC_API_BASE_URL` (browser calls).
 

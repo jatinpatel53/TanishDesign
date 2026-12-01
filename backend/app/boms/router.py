@@ -25,6 +25,7 @@ from app.boms.schemas import (
 )
 from app.crm.projects import WriterDep, _get_project, _get_revision
 from app.db.models import BomHeader, BomLine, Project, ProjectRevision, SupplierOffer, User
+from app.jnm import service as jnm_stock
 from app.tenancy.context import TenantContext, TenantDep
 
 router = APIRouter(prefix="/api/v1/projects", tags=["boms"])
@@ -105,6 +106,7 @@ def _out(db: Session, bom: BomHeader, r: ProjectRevision) -> BomOut:
             provenance=v.line.provenance,
             price_source=v.line.price_source,
             supplier_offer_id=v.line.supplier_offer_id,
+            jnm_item_id=v.line.jnm_item_id,
             manual_unit_price=v.line.manual_unit_price,
             manual_currency_code=v.line.manual_currency_code,
             manual_price_reference=v.line.manual_price_reference,
@@ -346,9 +348,18 @@ def update_line(
         )
         if offer is None:
             raise AppError(422, "unknown_offer", "That offer is not for this product")
+    if "jnm_item_id" in sent and body.jnm_item_id is not None:
+        item = jnm_stock.priced(db, tenant.organization_id, [body.jnm_item_id]).get(
+            body.jnm_item_id
+        )
+        if item is None or item.product_id != ln.product_id:
+            raise AppError(
+                422, "unknown_jnm_item", "That JNM stock item is not offered for this product"
+            )
     for f in (
         "price_source",
         "supplier_offer_id",
+        "jnm_item_id",
         "manual_unit_price",
         "manual_currency_code",
         "manual_price_reference",
@@ -361,6 +372,8 @@ def update_line(
             setattr(ln, f, getattr(body, f))
     if ln.price_source == "supplier_offer" and ln.supplier_offer_id is None:
         raise AppError(422, "offer_required", "Choose an offer")
+    if ln.price_source == "jnm_inventory" and ln.jnm_item_id is None:
+        raise AppError(422, "jnm_item_required", "Choose the JNM stock item")
     if ln.price_source == "manual" and (
         ln.manual_unit_price is None or not ln.manual_currency_code
     ):
