@@ -1,6 +1,6 @@
 # Claude Code Prompt 00 — Master Project Directive
 
-You are the senior software architect and implementation lead for JNM Solar Design Cloud. Work inside the opened repository.
+You are the senior software architect and implementation lead for Tanish Solar Design Cloud. Work inside the opened repository.
 
 Read in full:
 - README.md

@@ -6,8 +6,8 @@
 - Web SaaS hosted on **Google Cloud, Mumbai (asia-south1)**: Cloud Run, Cloud SQL for PostgreSQL 16, Cloud Storage, Secret Manager (see `docs/adr/ADR-0001-google-cloud-hosting.md`). India + international markets.
 - Grid-tied, hybrid and off-grid systems.
 - 2D and 3D design.
-- White-label capable, with JNM as platform operator/default brand.
-- Global manufacturer catalogue plus JNM-owned products and third-party supplier offers.
+- White-label capable, with Tanish Solar Design as the sole platform operator and TSD inventory as a controlled stock source.
+- Global manufacturer catalogue plus TSD-owned products and third-party supplier offers.
 - PostgreSQL is the system of record. Google Sheets is not a runtime dependency; optional CSV/XLSX import/export is supported.
 
 ## Package contents

@@ -208,7 +208,7 @@ def test_sourcing_tenant_boundaries(
     # Platform suppliers and global products: everyone can price them, each privately.
     gs = sql(
         clean_db,
-        "INSERT INTO suppliers (name, normalized_name) VALUES ('JNM Direct', 'jnm direct') "
+        "INSERT INTO suppliers (name, normalized_name) VALUES ('TSD Direct', 'tsd direct') "
         "RETURNING id",
     )
     cat = sql(clean_db, "SELECT id FROM product_categories WHERE code = 'pv_module'")

@@ -22,7 +22,7 @@ product_categories, manufacturers, products, product_specification_versions, pro
 suppliers, supplier_regions, supplier_offers, price_history, tax_rules, currencies, country_standards.
 
 ### Inventory
-warehouses, inventory_items, stock_movements, stock_balances; purchase_requests, quote_requests, purchase_orders; jnm_stock_settings, jnm_stock_access (JNM stock shared with allowed companies; reservations later).
+warehouses, inventory_items, stock_movements, stock_balances; purchase_requests, quote_requests, purchase_orders; tsd_stock_settings, tsd_stock_access (TSD stock shared with allowed companies; reservations later).
 
 ### CRM and project
 customers, customer_contacts, sites, projects, project_revisions, roof_surfaces, roof_obstacles, module_layouts, design_objects.

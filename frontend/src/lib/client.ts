@@ -42,3 +42,4 @@ export function describeError(e: ApiError): string {
   return e.message;
 }
 export const apiPatch = <T,>(path: string, body?: unknown) => apiCall<T>("PATCH", path, body);
+export const apiPut = <T,>(path: string, body?: unknown) => apiCall<T>("PUT", path, body);

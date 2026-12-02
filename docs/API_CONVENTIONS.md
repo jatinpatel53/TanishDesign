@@ -20,9 +20,15 @@
   (an HMAC of the session token). Missing or wrong token returns 403 `csrf_failed`.
 - Passwords: Argon2id, 12–128 characters. Login failures are recorded in `login_attempts`; 5 failures per email or
   50 per IP within 15 minutes return 429 `too_many_attempts`. Wrong password and unknown email return the same 401.
-- The browser always calls the API through the web app's same-origin `/api/*` proxy, because Cloud Run's
-  `*.run.app` hosts are different sites and would block the session cookie. A load balancer with path routing
-  can replace the proxy once a custom domain exists.
+- The browser calls the API at the same origin under `/api/*`. On Cloud Run that goes through the web app's
+  proxy, because `*.run.app` hosts are different sites and would block the session cookie. Self-hosted, the
+  Cloudflare Tunnel routes `/api/` straight to the API (operations/PERFORMANCE.md) and the proxy is only a
+  fallback; there `TRUST_CF_CONNECTING_IP=true` makes the sign-in limits use Cloudflare's `CF-Connecting-IP`.
+  Never set it where the API can be reached without Cloudflare: the header could then be forged.
+- `GET /auth/me` (also returned by login, register, organization switch and invitation accept) carries the
+  shell flags `platform_admin` (this user is the platform owner) and `tsd_stock` (the active company may see
+  TSD stock), so the web app needs one call per page. The platform endpoints still check on every request.
+- The daily cleanup job deletes sessions that ended more than 30 days ago and `login_attempts` older than 30 days.
 
 ## Organizations, roles and invitations (Phase 1.3)
 - Tenant context = the session's active organization **plus** a live active-membership check on every request
@@ -112,7 +118,7 @@
 - Two offers for the same supplier, product, region and currency cannot overlap in time (exclusion constraint;
   409 `offer_overlap` with `details.existing_offer_id`).
 - `GET /offers?product_id&supplier_id&region_code&state=current|scheduled|expired|all&cursor` (default `current`).
-- Offers never change products or specifications. JNM inventory will be a separate module, never an offer.
+- Offers never change products or specifications. TSD inventory will be a separate module, never an offer.
 - Audit: `supplier.created`, `supplier.updated`, `offer.created`, `offer.updated`, `offer.replaced` (old and new price).
 - Web: **Suppliers** page (`/app/suppliers`, supplier detail with current prices) and a **Supplier prices** section on
   each product page (add price, new price, end now, price history).
@@ -303,9 +309,13 @@ with no subscription gets the default plan's limits; with no default plan nothin
   checkouts and past-due plans after the grace period. `reconcile` compares payments with the provider's records.
 
 ## Platform administration (Phase 7)
-Prefix `/api/v1/platform`. Only users with an active `platform_owner` row in `platform_admins`; everyone else
-gets 404. Admins are granted from the command line only: `python -m app.billing.admin grant-admin <email>`
-(`revoke-admin` to remove).
+Prefix `/api/v1/platform`. Only the configured `PLATFORM_OWNER_EMAIL` may use an active `platform_owner` row
+in `platform_admins`; the database permits at most one active platform owner. Everyone else
+gets 404. Admins are granted from the command line only: `python -m app.billing.admin create-owner`
+makes the `PLATFORM_OWNER_EMAIL` login (no company attached) and grants it in one step; the password is typed
+at the prompt or piped on stdin, never passed as an argument. `reset-owner-password` sets a new one and ends
+every existing session. `grant-admin <email>` grants an account that already exists (`revoke-admin` to remove).
+Web: `/admin` redirects to the console at `/app/platform` (sign-in first if needed).
 - `GET /me`; `GET /plans`; `POST /plans` (a draft: code, name, description, currency, price, interval, trial
   days, limits, sort order); `PATCH /plans/{id}`: price, currency, interval and limits are fixed once a plan is
   active (409 `plan_frozen`); `status` `active` or `retired` (409 `plan_retired` to reactivate); `is_default`
@@ -313,6 +323,20 @@ gets 404. Admins are granted from the command line only: `python -m app.billing.
 - `GET /organizations?q=` with plan, subscription and usage; `POST /organizations/{id}/subscription`
   `{plan_code, days, note}` gives a plan without payment (pilots, partners); it ends after `days`.
 - `GET /payment-events` (latest 100); `GET /billing/reconcile?days=35`.
+- `GET /overview`: company and user counts, current subscriptions (paying, trial, past due, granted),
+  captured charges in the last 30 days per currency, failed payments, and the five newest companies.
+- `PATCH /organizations/{id}/status {status: active|suspended, reason}`: a suspended company's members lose
+  access on their next request (tenant context checks `organizations.status`); its plan is **not** cancelled.
+  409 `organization_closed` for closed companies.
+- `GET /users?q=&status=` (newest 200, with companies, roles and last-seen time);
+  `PATCH /users/{id}/status {status: active|disabled, reason}` (disabling ends every session; only active and
+  disabled accounts can be switched; 409 `cannot_change_self`); `POST /users/{id}/sign-out` ends every session.
+- `GET /activity?limit=50&cursor=&action=&organization_id=`: every company's audit events, newest first.
+  `action` is a prefix (`platform.`, `billing.`); pass `next_cursor` back as `cursor`.
+- Audit actions: `platform.owner_created`, `platform.owner_password_reset`, `platform.organization_suspended`,
+  `platform.organization_reactivated`, `platform.user_disabled`, `platform.user_enabled`,
+  `platform.user_signed_out`. The owner's actions on other companies or accounts set
+  `audit_events.acting_as_platform`, and a suspended company sees the event in its own activity log.
 
 ## Inventory (Phase 7)
 Prefix `/api/v1/inventory`. Any member reads; owner, admin, warehouse and procurement post. Quantities have three
@@ -385,18 +409,168 @@ refuses to start without all three; `rzp_live_` keys only in production, and pro
   refused with 502 `payment_provider_unavailable` and nothing changes.
 - Reconciliation lists Razorpay payments that belong to an invoice (subscription charges).
 
-## JNM stock (Phase 7 follow-up)
-- `GET /api/v1/jnm-stock/status` → `{available, is_source}` for the active company.
-- `GET /api/v1/jnm-stock?q=&product_id=`: shared, active JNM items linked to a catalogue product, with on-hand
-  totals and the partner price (INR, before tax; `null` = stock only). 403 `jnm_stock_not_granted` without
+## TSD stock (Phase 7 follow-up)
+TSD is Tanish Solar Design. This feature was called "JNM stock" until migration 0020, which renamed its
+tables, column, constraints and the `jnm_inventory` price source to `tsd_*`. Audit events written before
+then keep their `jnm_stock.*` action names (the log is append-only); new ones use `tsd_stock.*`.
+`/app/jnm-stock` redirects to `/app/tsd-stock`.
+- `GET /api/v1/tsd-stock/status` → `{available, is_source}` for the active company.
+- `GET /api/v1/tsd-stock?q=&product_id=`: shared, active TSD items linked to a catalogue product, with on-hand
+  totals and the partner price (INR, before tax; `null` = stock only). 403 `tsd_stock_not_granted` without
   access.
-- JNM's own company (owner or admin) sets `shared` and `partner_price` on `PATCH /api/v1/inventory/items/{id}`
-  (403 `not_jnm_source` elsewhere; 422 `product_required` for items without a catalogue product).
-- Platform (404 for non-admins): `GET /api/v1/platform/jnm-stock` (source, counts, companies, history);
-  `PUT /api/v1/platform/jnm-stock/source {organization_id|null}`; `POST /api/v1/platform/jnm-stock/companies/{id}/grant
+- TSD's own company (owner or admin) sets `shared` and `partner_price` on `PATCH /api/v1/inventory/items/{id}`
+  (403 `not_tsd_source` elsewhere; 422 `product_required` for items without a catalogue product).
+- Platform (404 for non-admins): `GET /api/v1/platform/tsd-stock` (source, counts, companies, history);
+  `PUT /api/v1/platform/tsd-stock/source {organization_id|null}`; `POST /api/v1/platform/tsd-stock/companies/{id}/grant
   {note?}` (409 `already_granted`); `POST …/{id}/revoke` (404 `not_granted`). All audited.
-- BOMs: `GET …/lines/{id}/offers` also lists JNM stock (`kind: "jnm_inventory"`, `id` = JNM item, `on_hand`).
-  `PATCH` a line with `{price_source: "jnm_inventory", jnm_item_id}` (422 `unknown_jnm_item`). New lines start
-  on JNM stock when it is in INR, has enough on hand and is cheaper than the best before-tax offer. Issues:
-  `jnm_stock_unavailable` (access revoked or item no longer shared or priced; blocks release) and
-  `jnm_stock_short` (warning). Release freezes the price with `source_type` `jnm_inventory`.
+- BOMs: `GET …/lines/{id}/offers` also lists TSD stock (`kind: "tsd_inventory"`, `id` = TSD item, `on_hand`).
+  `PATCH` a line with `{price_source: "tsd_inventory", tsd_item_id}` (422 `unknown_tsd_item`). New lines start
+  on TSD stock when it is in INR, has enough on hand and is cheaper than the best before-tax offer. Issues:
+  `tsd_stock_unavailable` (access revoked or item no longer shared or priced; blocks release) and
+  `tsd_stock_short` (warning). Release freezes the price with `source_type` `tsd_inventory`.
+
+## Supplier marketplace (ADR-0004)
+Suppliers register themselves and sell to companies. The platform collects each payment, keeps its margin, and
+pays the supplier after delivery. Organizations have a `kind`: `company` or `supplier` (`/auth/me` memberships
+carry `organization_kind`). Every existing company endpoint returns 403 `company_only` to supplier accounts;
+supplier endpoints return 403 `supplier_only` to companies. Team management (`/organization/members`,
+`/organization/invitations`) works for both. Amounts are INR strings with two decimals; rates are basis points
+(300 = 3 %).
+
+**Supplier** (`/api/v1/market/supplier`; selling actions need owner, admin or sales):
+- `POST /register` (no session): the sign-up fields plus `legal_name`, `gstin` (15 characters), `contact_phone`,
+  `address` and `about?`. Returns `MeOut` and signs the user in. 409 `gstin_taken` (one account per GSTIN).
+  The new supplier starts `pending`.
+- `GET /profile`, `PATCH /profile` (owner or admin). A `rejected` profile goes back to `pending` when saved.
+  409 `gstin_locked` after approval. `GET /summary` returns dashboard counts and the payout for the last 30 days.
+- `GET /products?q=` searches released shared-catalogue products. `GET /listings` lists the supplier's own.
+  `POST /listings {product_id, unit_price, gst_rate_bps, min_order_qty?, stock_qty?, lead_time_days?, note?}`
+  returns 409 `supplier_not_approved` or `listing_exists`, and 422 `product_not_listable`.
+  `PATCH /listings/{id}` also accepts `status: active|paused`.
+- `GET /rfqs?state=open|all` and `GET /rfqs/{id}` show only requests this supplier was invited to (404
+  otherwise), never another supplier's proposal, and not the company name.
+- `PUT /rfqs/{id}/proposal {valid_until, lead_time_days?, note?, lines: [{rfq_line_id, unit_price,
+  gst_rate_bps}]}` creates or replaces the proposal while the RFQ is open: 409 `rfq_closed` or
+  `proposal_final`; 422 `invalid_lines`. `POST /rfqs/{id}/proposal/withdraw` withdraws it.
+- `GET /orders?status=` and `GET /orders/{id}` show paid orders only. Each has the supplier's own prices,
+  `goods_amount`, `goods_gst`, `tcs_amount`, `tds_amount` and `payout_amount`, never the margin or the company's
+  total.
+- Order actions: `POST /orders/{id}/accept` (paid → accepted); `POST /orders/{id}/decline {reason}` (full
+  refund to the company); `POST /orders/{id}/ship {note?}` (accepted → shipped).
+
+**Company** (`/api/v1/market`; buying needs owner, admin or procurement; receiving also allows warehouse;
+every member can read):
+- `GET /listings?q=&product_id=&supplier_id=&limit=&offset=` lists approved suppliers' active listings at
+  **one `price`** per unit before GST, with the margin included. `GET /suppliers` is the approved-supplier
+  directory. `GET /products?q=` searches products for RFQs.
+- `POST /orders {supplier_id, items: [{listing_id, quantity}], delivery_address, contact_name, contact_phone,
+  note?}` places an order with one supplier and returns a `payment_url`: 422 `below_minimum` or
+  `listing_unavailable`; 409 `supplier_not_approved`; 502 `payment_provider_unavailable`. The payment link
+  lasts 2 days.
+- `GET /orders`, `GET /orders/{id}` return lines with `price` and `amount`, plus `subtotal`, `gst` and `total`.
+- `POST /orders/{id}/cancel {reason}`: before payment it closes the link; when paid but not yet accepted it
+  refunds in full; otherwise 409. `POST /orders/{id}/confirm-delivery` (shipped or disputed → delivered, then
+  the payout is sent). `POST /orders/{id}/dispute {note}` (accepted or shipped → disputed; the money is held).
+- `POST /orders/{id}/test-pay {outcome: paid|expired}` works only with the built-in test provider, outside
+  production.
+- RFQs:
+  - `POST /rfqs {title, delivery_location, needed_by?, closes_at (1 hour to 60 days ahead), note?, lines:
+    [{product_id, quantity, note?}], supplier_ids?}` invites every approved supplier when `supplier_ids` is
+    null.
+  - `GET /rfqs`, `GET /rfqs/{id}` show the proposals at the company's prices (`price`, `subtotal`, `gst`,
+    `total`).
+  - `POST /rfqs/{id}/close`: on an open request it stops new proposals; on an awarded one it finishes the
+    request and marks the remaining proposals `lost`. `POST /rfqs/{id}/cancel` works only while open or
+    closed.
+  - `POST /proposals/{id}/accept {delivery fields}` turns the proposal into an order (409 `proposal_state` or
+    `proposal_expired`) and marks the RFQ `awarded`. Other proposals stay open, so lines can be split between
+    suppliers.
+- `POST /webhooks/{provider}` takes no session; the signature is checked. Razorpay events `payment_link.paid`,
+  `payment_link.expired` and `payment_link.cancelled` are handled, and the rest are stored and ignored. Each
+  event is stored once in `market_payment_events`. The amount must equal the order total (422
+  `amount_mismatch`).
+
+**Platform owner** (`/api/v1/platform/market`; 404 for everyone else):
+- `GET /summary`, `GET /settings`, `PUT /settings {commission_bps, fee_gst_bps, gst_tcs_bps,
+  income_tax_tds_bps, auto_release_days}`. New rates apply to new orders only.
+- `GET /suppliers?status=`, `PATCH /suppliers/{id} {status: approved|rejected|suspended, note}` (a note is
+  required to reject or suspend), and `PUT /suppliers/{id}/payout-account {account_id|null}` (Razorpay Route
+  `acc_...`).
+- `GET /orders?status=` returns the full split for each order. `POST /orders/{id}/refund {reason}` works only
+  before the supplier is paid. `POST /orders/{id}/release` closes a dispute in the supplier's favour or retries
+  a failed payout.
+
+**Order states:** `awaiting_payment` → `paid` → `accepted` → `shipped` → `delivered` → `settled`. An order can
+also end `cancelled` or `refunded`, or pass through `disputed`.
+
+**Daily sweep** (`python -m app.jobs market`):
+- Cancels unpaid orders whose link expired.
+- Closes RFQs past `closes_at`.
+- Marks shipped orders delivered after `auto_release_days`.
+- Retries failed payouts.
+
+**Audit:** `market.*` actions. Each event goes to the actor's own organization, and its metadata never holds
+the other side's numbers.
+
+## Leads (migration 0023)
+A lead is an enquiry for a solar system, worked through a pipeline until it is won or lost. Leads are private
+to one company. Every member can read them. Owner, admin, sales and engineer can add and work them. Owner and
+admin can delete a lead and run the public enquiry form. Numbers are per company (`LD-0001`); decimals are
+exact strings.
+
+**Stages:** `new` → `contacted` → `site_visit` → `proposal` → `negotiation`, then `won` or `lost`. Any stage can
+be chosen directly. Losing needs `lost_reason` (422 `lost_reason_required`). Closing a lead clears its
+follow-up. Reopening clears `closed_at` and `lost_reason`.
+
+Signed-in endpoints (`/api/v1/leads`):
+- `GET ?q=&stage=open|closed|all|<stage>&assigned=me|unassigned|<user_id>&source=&priority=&due=overdue|today|none&sort=follow_up|newest|updated&limit=&offset=`
+  returns `{items, total, next_offset}`. `q` matches name, company, email, city, phone digits or `LD-n`.
+  `due=today` means due before midnight India time, overdue included.
+- `GET /board?q=&assigned=&priority=` returns the open stages, each with a count, the summed
+  `estimated_value`, and up to 50 cards (earliest follow-up first).
+- `GET /summary` returns open counts and value, overdue follow-ups and those due later today, unassigned
+  leads, and leads new this week. Wins, losses, win rate and counts by source cover the last 90 days.
+- `POST` (`LeadIn`, `?force=true`). An open lead with the same phone number (last 10 digits) or email returns 409
+  `duplicate_lead` with `existing_lead_id` and `existing_lead_code`. `assigned_to` must be an active member
+  (422 `invalid_assignee`). Follow-up times must carry a time zone.
+- `GET /{id}` returns the lead with its history, newest first. `PATCH /{id}` (`?force=true`): name,
+  customer_type, source and priority cannot be cleared. Planning a follow-up on a closed lead returns 409
+  `lead_closed`.
+- `DELETE /{id}` (owner or admin) erases the lead and its history. A converted lead returns 409 `lead_converted`.
+- `POST /{id}/stage {stage, lost_reason?, note?}`. A converted lead stays `won` (409 `lead_converted`).
+- `POST /{id}/activities {kind: call|whatsapp|email|meeting|site_visit|note, body, next_follow_up_at?}`:
+  - Any kind except `note` sets `last_contacted_at` and moves a `new` lead to `contacted`.
+  - `next_follow_up_at`, when sent, replaces the follow-up; `null` clears it.
+- `POST /{id}/convert {customer_id?, create_project=true}` (`?force=true`) runs in one transaction:
+  - It makes the customer from the lead, with the person as its primary contact, or uses `customer_id`.
+  - It adds a site at the lead's address, with the units and roof type.
+  - If asked, it starts a draft project with the lead's capacity and system type. The plan's project limit
+    applies.
+  - It marks the lead won and links all three.
+  - Errors: 409 `already_converted`, `lead_lost`, `customer_archived`; 409 `duplicate_customer` with
+    `existing_customer_id` when an active customer has the same phone or email.
+- `GET /export.csv` (everyone except viewers; audited).
+- `POST /import {csv, dry_run=true, source}` takes up to 2,000 rows:
+  - Columns are matched by common names: name/full name, mobile/phone, email, city, state, pincode, monthly
+    bill, kW, budget, remarks and others.
+  - Rows that repeat an open lead or an earlier row are counted as `duplicates` and skipped. Invalid rows are
+    reported by line.
+  - Errors: 422 `missing_name_column`, `too_many_rows`, `invalid_csv`.
+- `GET /capture`. `PUT /capture {enabled, intro?, assign_to?}` (owner or admin) creates the form key the
+  first time. `POST /capture/rotate` (owner or admin) issues a new key; the old link stops working.
+
+**Public enquiry form** (`/api/v1/public/lead-forms/{key}`; no session; the web page is `/enquire/{key}`):
+- `GET` returns `{organization_name, intro}`. It returns 404 when the key is unknown, the form is disabled,
+  or the company is suspended.
+- `POST {name, phone, email?, city?, postal_code?, customer_type?, monthly_bill?, message?, website?}`
+  answers 202 `{status: "received"}` in every accepted case:
+  - A new lead is created with source `web_form`, given to the form's `assign_to`.
+  - If an open lead has the same phone number, an `enquired_again` entry is added to it instead.
+  - If the `website` honeypot is filled, nothing is saved.
+- Limits: 5 enquiries an hour per IP address and 500 a day per company (429 `too_many_enquiries`). The IP
+  address is cleared after 30 days.
+
+**Audit:** `lead.created`, `lead.updated` (`fields`), `lead.assigned`, `lead.stage_changed` (`stage`),
+`lead.activity_logged` (`kind`), `lead.converted`, `lead.deleted` (`number`), `leads.exported`,
+`leads.imported`, `lead_form.updated`, `lead_form.rotated`. Metadata never carries names, phone numbers,
+emails or notes. `lead_activities` rows never change (trigger).

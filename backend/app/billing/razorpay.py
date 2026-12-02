@@ -82,6 +82,49 @@ def _entity(payload: dict[str, Any], name: str) -> dict[str, Any]:
     return ent if isinstance(ent, dict) else {}
 
 
+@dataclass(frozen=True)
+class Delivery:
+    event_id: str
+    event: str
+    payload: dict[str, Any]
+    signed_at: datetime
+    body: dict[str, Any]
+
+
+def verify_delivery(
+    settings: Settings, headers: dict[str, str], body: bytes, now: datetime
+) -> Delivery:
+    """Check a Razorpay webhook's signature and age; used by billing and the marketplace."""
+    h = {k.lower(): v for k, v in headers.items()}
+    sig = h.get("x-razorpay-signature")
+    if not sig:
+        raise WebhookRejected("signature_missing", "Signature header missing")
+    secret = settings.payment_webhook_secret
+    if secret is None:
+        raise WebhookRejected("signature_invalid", "Webhook secret is not configured")
+    expected = hmac.new(secret.get_secret_value().encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig.strip()):
+        raise WebhookRejected("signature_invalid", "Signature does not match")
+    event_id = (h.get("x-razorpay-event-id") or "").strip()
+    try:
+        ev = json.loads(body)
+        event = str(ev["event"])
+        payload = ev.get("payload") or {}
+        signed_at = _ts(ev["created_at"])
+    except (ValueError, KeyError, TypeError) as e:
+        raise WebhookRejected("payload_invalid", "Event body is not valid") from e
+    if not event_id or not isinstance(payload, dict) or signed_at is None:
+        raise WebhookRejected("payload_invalid", "Event body is not valid")
+    max_age = timedelta(hours=settings.razorpay_max_event_age_hours)
+    if signed_at < now - max_age or signed_at > now + FUTURE_SKEW:
+        raise WebhookRejected("signature_expired", "Event is too old or from the future")
+    return Delivery(event_id, event, payload, signed_at, ev)
+
+
+def entity(payload: dict[str, Any], name: str) -> dict[str, Any]:
+    return _entity(payload, name)
+
+
 @dataclass
 class RazorpayProvider:
     settings: Settings
@@ -103,6 +146,10 @@ class RazorpayProvider:
                 transport=self.transport,
             )
         return self._client
+
+    def call(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
+        """One API call; raises ProviderUnavailable. Also used by the marketplace adapter."""
+        return self._call(method, path, **kw)
 
     def _call(self, method: str, path: str, **kw: Any) -> dict[str, Any]:
         try:
@@ -190,30 +237,14 @@ class RazorpayProvider:
     def verify_webhook(
         self, headers: dict[str, str], body: bytes, now: datetime
     ) -> NormalizedEvent:
-        h = {k.lower(): v for k, v in headers.items()}
-        sig = h.get("x-razorpay-signature")
-        if not sig:
-            raise WebhookRejected("signature_missing", "Signature header missing")
-        secret = self.settings.payment_webhook_secret
-        if secret is None:
-            raise WebhookRejected("signature_invalid", "Webhook secret is not configured")
-        expected = hmac.new(secret.get_secret_value().encode(), body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, sig.strip()):
-            raise WebhookRejected("signature_invalid", "Signature does not match")
-        event_id = (h.get("x-razorpay-event-id") or "").strip()
-        try:
-            ev = json.loads(body)
-            event = str(ev["event"])
-            payload = ev.get("payload") or {}
-            signed_at = _ts(ev["created_at"])
-        except (ValueError, KeyError, TypeError) as e:
-            raise WebhookRejected("payload_invalid", "Event body is not valid") from e
-        if not event_id or not isinstance(payload, dict) or signed_at is None:
-            raise WebhookRejected("payload_invalid", "Event body is not valid")
-        max_age = timedelta(hours=self.settings.razorpay_max_event_age_hours)
-        if signed_at < now - max_age or signed_at > now + FUTURE_SKEW:
-            raise WebhookRejected("signature_expired", "Event is too old or from the future")
-
+        d = verify_delivery(self.settings, headers, body, now)
+        event_id, event, payload, signed_at, ev = (
+            d.event_id,
+            d.event,
+            d.payload,
+            d.signed_at,
+            d.body,
+        )
         sub = _entity(payload, "subscription")
         pay = _entity(payload, "payment")
         notes = sub.get("notes") if isinstance(sub.get("notes"), dict) else {}

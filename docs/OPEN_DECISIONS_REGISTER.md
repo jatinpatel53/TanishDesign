@@ -10,6 +10,6 @@ The product owner and domain reviewers must resolve these before the affected ph
 7. Engineering reviewer(s) and approval authority.
 8. Expected tenant count, product catalogue size, concurrent users and file storage.
 9. RPO/RTO, uptime target and support hours. (Decides when Cloud SQL regional HA is switched on; it is off at first.)
-10. Whether JNM stock is visible to all tenants or only selected commercial partners. **Decided by the owner on 1 Dec 2026: only the companies the owner allows.** A platform owner names JNM's company and grants or revokes access per company (`/app/platform` → JNM stock); JNM chooses which items are shared and at what partner price. Granted companies can price BOM lines from it. Stock reservations are still later.
+10. Whether TSD stock is visible to all tenants or only selected commercial partners. **Decided by the owner on 1 Dec 2026: only the companies the owner allows.** A platform owner names TSD's company and grants or revokes access per company (`/app/platform` → TSD stock); TSD chooses which items are shared and at what partner price. Granted companies can price BOM lines from it. Stock reservations are still later.
 
 Do not silently choose safety-critical or legally material defaults. Record each decision in an ADR with owner, date, options, decision and consequences.

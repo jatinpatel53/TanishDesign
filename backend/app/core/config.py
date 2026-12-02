@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import EmailStr, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnv = Literal["local", "test", "dev", "staging", "production"]
@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     app_env: AppEnv = "local"
     app_secret_key: SecretStr = Field(min_length=32)
     database_url: SecretStr
+    platform_owner_email: EmailStr | None = None
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=2, ge=0, le=50)
 
@@ -46,6 +47,10 @@ class Settings(BaseSettings):
     # Razorpay retries a failed webhook for about a day; older deliveries are refused.
     razorpay_max_event_age_hours: int = Field(default=72, ge=1, le=168)
 
+    # Only when every request arrives through Cloudflare (the self-hosted tunnel): take the
+    # visitor's address from CF-Connecting-IP. Anywhere else that header could be forged.
+    trust_cf_connecting_ip: bool = False
+
     cors_origins: list[str] = ["http://localhost:3000"]
     public_app_url: str = "http://localhost:3000"
     log_level: str = "INFO"
@@ -67,6 +72,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_hosted_rules(self) -> "Settings":
         if self.is_hosted:
+            if self.platform_owner_email is None:
+                raise ValueError("PLATFORM_OWNER_EMAIL is required in hosted environments")
             if self.gcs_emulator_host:
                 raise ValueError("GCS_EMULATOR_HOST must not be set in hosted environments")
             needs_gcp = self.storage_backend == "gcs" or self.tasks_backend == "cloud_tasks"

@@ -54,6 +54,8 @@ class Organization(Base):
     name: Mapped[str] = mapped_column(Text)
     slug: Mapped[str] = mapped_column(Text, unique=True)
     status: Mapped[str] = mapped_column(Text, server_default="active")
+    # 'company' or 'supplier' (marketplace seller, ADR-0004). Never changes (database trigger).
+    kind: Mapped[str] = mapped_column(Text, server_default="company")
     created_at: Mapped[datetime] = _ts()
 
 
@@ -475,7 +477,7 @@ class BomLine(Base):
     provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     price_source: Mapped[str | None] = mapped_column(Text)
     supplier_offer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("supplier_offers.id"))
-    jnm_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("inventory_items.id"))
+    tsd_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("inventory_items.id"))
     manual_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     manual_currency_code: Mapped[str | None] = mapped_column(Text)
     manual_price_reference: Mapped[str | None] = mapped_column(Text)
@@ -544,7 +546,7 @@ class OrganizationBranding(Base):
 
 
 class PlatformAdmin(Base):
-    """People who run the service (initial schema). Granted from the command line only."""
+    """Service operator access; one active platform_owner is enforced by migration 0019."""
 
     __tablename__ = "platform_admins"
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
@@ -667,7 +669,7 @@ class InventoryItem(Base):
     unit_code: Mapped[str] = mapped_column(Text)
     reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
-    # JNM source company only: shown to companies granted JNM stock, at this price (INR, pre-tax).
+    # TSD source company only: shown to companies granted TSD stock, at this price (INR, pre-tax).
     shared: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     partner_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
@@ -675,20 +677,20 @@ class InventoryItem(Base):
     updated_at: Mapped[datetime] = _ts()
 
 
-class JnmStockSettings(Base):
-    """Single row: which company's stock is JNM stock."""
+class TsdStockSettings(Base):
+    """Single row: which company's stock is TSD stock."""
 
-    __tablename__ = "jnm_stock_settings"
+    __tablename__ = "tsd_stock_settings"
     id: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
     source_organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     updated_at: Mapped[datetime] = _ts()
 
 
-class JnmStockAccess(Base):
-    """A company allowed to see JNM stock. Revoked, never deleted."""
+class TsdStockAccess(Base):
+    """A company allowed to see TSD stock. Revoked, never deleted."""
 
-    __tablename__ = "jnm_stock_access"
+    __tablename__ = "tsd_stock_access"
     id: Mapped[uuid.UUID] = _pk()
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
     note: Mapped[str | None] = mapped_column(Text)
@@ -827,3 +829,282 @@ class PurchaseOrderLine(Base):
         Numeric(14, 3), server_default=FetchedValue()
     )
     request_line_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+# ---------------------------------------------------------------- marketplace (ADR-0004)
+class SupplierProfile(Base):
+    """A marketplace supplier's legal details and the platform owner's approval."""
+
+    __tablename__ = "supplier_profiles"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    legal_name: Mapped[str] = mapped_column(Text)
+    gstin: Mapped[str] = mapped_column(Text)
+    contact_email: Mapped[str] = mapped_column(CITEXT)
+    contact_phone: Mapped[str] = mapped_column(Text)
+    address: Mapped[str] = mapped_column(Text)
+    about: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    review_note: Mapped[str | None] = mapped_column(Text)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Razorpay Route linked account (acc_...) the supplier is paid to. Bank details stay there.
+    payout_account_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketSettings(Base):
+    """Single row. Rates in basis points: 300 = 3 %."""
+
+    __tablename__ = "market_settings"
+    id: Mapped[bool] = mapped_column(Boolean, primary_key=True)
+    commission_bps: Mapped[int] = mapped_column(Integer)
+    fee_gst_bps: Mapped[int] = mapped_column(Integer)
+    gst_tcs_bps: Mapped[int] = mapped_column(Integer)
+    income_tax_tds_bps: Mapped[int] = mapped_column(Integer)
+    auto_release_days: Mapped[int] = mapped_column(Integer)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketListing(Base):
+    """A supplier's own price (INR, before GST). Companies never see this number."""
+
+    __tablename__ = "market_listings"
+    id: Mapped[uuid.UUID] = _pk()
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    gst_rate_bps: Mapped[int] = mapped_column(Integer)
+    min_order_qty: Mapped[Decimal] = mapped_column(Numeric(14, 3), server_default="1")
+    stock_qty: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    lead_time_days: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="active")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketRfq(Base):
+    __tablename__ = "market_rfqs"
+    id: Mapped[uuid.UUID] = _pk()
+    number: Mapped[int] = mapped_column(Integer, server_default=FetchedValue())
+    buyer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    title: Mapped[str] = mapped_column(Text)
+    delivery_location: Mapped[str] = mapped_column(Text)
+    needed_by: Mapped[date | None] = mapped_column(Date)
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketRfqLine(Base):
+    __tablename__ = "market_rfq_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    rfq_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_rfqs.id"))
+    line_no: Mapped[int] = mapped_column(Integer)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class MarketRfqInvite(Base):
+    __tablename__ = "market_rfq_invites"
+    rfq_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_rfqs.id"), primary_key=True)
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    invited_at: Mapped[datetime] = _ts()
+
+
+class MarketProposal(Base):
+    """One supplier's private answer to one RFQ. Other suppliers never see it."""
+
+    __tablename__ = "market_proposals"
+    id: Mapped[uuid.UUID] = _pk()
+    rfq_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_rfqs.id"))
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    status: Mapped[str] = mapped_column(Text, server_default="submitted")
+    valid_until: Mapped[date] = mapped_column(Date)
+    lead_time_days: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    submitted_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketProposalLine(Base):
+    __tablename__ = "market_proposal_lines"
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("market_proposals.id"), primary_key=True
+    )
+    rfq_line_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("market_rfq_lines.id"), primary_key=True
+    )
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    gst_rate_bps: Mapped[int] = mapped_column(Integer)
+
+
+class MarketOrder(Base):
+    """Parties and amounts are fixed at creation (database trigger); totals are CHECKed.
+
+    Buyer sees goods_amount + fee_amount as one subtotal; the supplier sees goods and payout;
+    only the platform owner sees every column."""
+
+    __tablename__ = "market_orders"
+    id: Mapped[uuid.UUID] = _pk()
+    number: Mapped[int] = mapped_column(Integer, server_default=FetchedValue())
+    buyer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("market_proposals.id"))
+    status: Mapped[str] = mapped_column(Text, server_default="awaiting_payment")
+    currency_code: Mapped[str] = mapped_column(Text, server_default="INR")
+    delivery_address: Mapped[str] = mapped_column(Text)
+    contact_name: Mapped[str] = mapped_column(Text)
+    contact_phone: Mapped[str] = mapped_column(Text)
+    buyer_note: Mapped[str | None] = mapped_column(Text)
+    commission_bps: Mapped[int] = mapped_column(Integer)
+    fee_gst_bps: Mapped[int] = mapped_column(Integer)
+    gst_tcs_bps: Mapped[int] = mapped_column(Integer)
+    income_tax_tds_bps: Mapped[int] = mapped_column(Integer)
+    goods_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    goods_gst: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    fee_gst: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tcs_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tds_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    payout_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    provider: Mapped[str] = mapped_column(Text)
+    payment_link_id: Mapped[str | None] = mapped_column(Text)
+    payment_url: Mapped[str | None] = mapped_column(Text)
+    payment_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payment_id: Mapped[str | None] = mapped_column(Text)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shipment_note: Mapped[str | None] = mapped_column(Text)
+    dispute_note: Mapped[str | None] = mapped_column(Text)
+    disputed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    transfer_id: Mapped[str | None] = mapped_column(Text)
+    settle_error: Mapped[str | None] = mapped_column(Text)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_id: Mapped[str | None] = mapped_column(Text)
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class MarketOrderLine(Base):
+    """Never changes (database trigger)."""
+
+    __tablename__ = "market_order_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("market_orders.id"))
+    line_no: Mapped[int] = mapped_column(Integer)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    description: Mapped[str] = mapped_column(Text)
+    hsn_code: Mapped[str | None] = mapped_column(Text)
+    listing_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("market_listings.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    gst_rate_bps: Mapped[int] = mapped_column(Integer)
+    goods_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    goods_gst: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+
+class MarketPaymentEvent(Base):
+    __tablename__ = "market_payment_events"
+    id: Mapped[uuid.UUID] = _pk()
+    provider: Mapped[str] = mapped_column(Text)
+    provider_event_id: Mapped[str] = mapped_column(Text)
+    event_type: Mapped[str] = mapped_column(Text)
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("market_orders.id"))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    payload_sha256: Mapped[str] = mapped_column(Text)
+    signed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = _ts()
+    outcome: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Lead(Base):
+    """An enquiry, from first contact until it is won or lost (migration 0023)."""
+
+    __tablename__ = "leads"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(Text)
+    company: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(CITEXT)
+    address: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(Text)
+    region: Mapped[str | None] = mapped_column(Text)
+    postal_code: Mapped[str | None] = mapped_column(Text)
+    customer_type: Mapped[str] = mapped_column(Text, server_default="residential")
+    source: Mapped[str] = mapped_column(Text, server_default="other")
+    source_detail: Mapped[str | None] = mapped_column(Text)
+    system_type: Mapped[str | None] = mapped_column(Text)
+    capacity_kwp: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    monthly_bill: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    monthly_consumption_kwh: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    roof_type: Mapped[str | None] = mapped_column(Text)
+    estimated_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    requirement: Mapped[str | None] = mapped_column(Text)
+    stage: Mapped[str] = mapped_column(Text, server_default="new")
+    priority: Mapped[str] = mapped_column(Text, server_default="warm")
+    lost_reason: Mapped[str | None] = mapped_column(Text)
+    assigned_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    site_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    source_ip: Mapped[str | None] = mapped_column(INET)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class LeadActivity(Base):
+    """One entry in a lead's history. Append-only (trigger)."""
+
+    __tablename__ = "lead_activities"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class LeadCapture(Base):
+    """An organization's public enquiry form. form_key is public (it is in the link)."""
+
+    __tablename__ = "lead_capture"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    form_key: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    intro: Mapped[str | None] = mapped_column(Text)
+    assign_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()

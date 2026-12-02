@@ -55,7 +55,7 @@ Exit gate: qualified reviewer signs golden test vectors; no critical calculation
 ## Phase 6 — BOM, pricing and documents (Weeks 20–22)
 Deliverables:
 - BOM generation with provenance and exact product spec versions.
-- JNM inventory and supplier offer sourcing model (inventory module may be basic).
+- TSD inventory and supplier offer sourcing model (inventory module may be basic).
 - Price snapshots, taxes/currency configuration.
 - Branded proposal PDF and BOM PDF/XLSX.
 Exit gate: released BOM and proposal do not change when catalogue/prices are later updated.

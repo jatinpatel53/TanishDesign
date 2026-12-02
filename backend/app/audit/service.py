@@ -72,9 +72,9 @@ ACTIONS: frozenset[str] = frozenset(
         "document.generated",
         "branding.updated",
         "billing.checkout_started",
-        "jnm_stock.source_set",
-        "jnm_stock.access_granted",
-        "jnm_stock.access_revoked",
+        "tsd_stock.source_set",
+        "tsd_stock.access_granted",
+        "tsd_stock.access_revoked",
         "billing.subscription_started",
         "billing.subscription_ended",
         "billing.subscription_cancel_requested",
@@ -82,6 +82,13 @@ ACTIONS: frozenset[str] = frozenset(
         "billing.plan_created",
         "billing.plan_updated",
         "platform.admin_granted",
+        "platform.owner_created",
+        "platform.owner_password_reset",
+        "platform.organization_suspended",
+        "platform.organization_reactivated",
+        "platform.user_disabled",
+        "platform.user_enabled",
+        "platform.user_signed_out",
         "inventory.warehouse_created",
         "inventory.warehouse_updated",
         "inventory.item_created",
@@ -104,6 +111,40 @@ ACTIONS: frozenset[str] = frozenset(
         "procurement.order_cancelled",
         "procurement.order_closed",
         "procurement.order_received",
+        "market.supplier_registered",
+        "market.supplier_profile_updated",
+        "market.supplier_reviewed",
+        "market.payout_account_set",
+        "market.settings_updated",
+        "market.listing_created",
+        "market.listing_updated",
+        "market.rfq_created",
+        "market.rfq_cancelled",
+        "market.rfq_closed",
+        "market.proposal_submitted",
+        "market.proposal_withdrawn",
+        "market.proposal_accepted",
+        "market.order_created",
+        "market.order_paid",
+        "market.order_accepted",
+        "market.order_shipped",
+        "market.order_delivered",
+        "market.order_disputed",
+        "market.order_settled",
+        "market.order_settle_failed",
+        "market.order_cancelled",
+        "market.order_refunded",
+        "lead.created",
+        "lead.updated",
+        "lead.assigned",
+        "lead.stage_changed",
+        "lead.activity_logged",
+        "lead.converted",
+        "lead.deleted",
+        "leads.exported",
+        "leads.imported",
+        "lead_form.updated",
+        "lead_form.rotated",
     }
 )
 
@@ -127,8 +168,11 @@ def record(
     organization_id: uuid.UUID | None,
     actor_user_id: uuid.UUID | None,
     metadata: dict[str, Any] | None = None,
+    acting_as_platform: bool = False,
 ) -> AuditEvent:
-    """Add an audit event to the current transaction. The caller commits."""
+    """Add an audit event to the current transaction. The caller commits.
+
+    acting_as_platform marks changes the platform owner made to another company or account."""
     if action not in ACTIONS:
         raise ValueError(f"unknown audit action: {action}")
     meta = metadata or {}
@@ -137,6 +181,7 @@ def record(
     event = AuditEvent(
         organization_id=organization_id,
         actor_user_id=actor_user_id,
+        acting_as_platform=acting_as_platform,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,

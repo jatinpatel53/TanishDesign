@@ -27,12 +27,18 @@ from app.documents.router import router as documents_router
 from app.engineering.router import router as engineering_router
 from app.imports.router import router as imports_router
 from app.inventory.router import router as inventory_router
-from app.jnm.router import router as jnm_router
+from app.leads.public import router as lead_forms_router
+from app.leads.router import router as leads_router
+from app.market.buyer_router import router as market_router
+from app.market.platform_router import router as market_platform_router
+from app.market.supplier_router import router as market_supplier_router
+from app.platform.router import router as platform_ops_router
 from app.procurement.router import router as procurement_router
 from app.sourcing.router import router as sourcing_router
 from app.storage.blobs import router as blobs_router
 from app.storage.router import router as files_router
 from app.tenancy.router import router as tenancy_router
+from app.tsd.router import router as tsd_router
 
 _TRACE_RE = re.compile(r"^([0-9a-f]{32})")
 _SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -89,15 +95,21 @@ def create_app() -> FastAPI:
     app.include_router(customers_router)
     app.include_router(sites_router)
     app.include_router(projects_router)
+    app.include_router(leads_router)
+    app.include_router(lead_forms_router)
     app.include_router(design_router)
     app.include_router(engineering_router)
     app.include_router(boms_router)
     app.include_router(documents_router)
     app.include_router(billing_router)
     app.include_router(platform_router)
+    app.include_router(platform_ops_router)
     app.include_router(inventory_router)
     app.include_router(procurement_router)
-    app.include_router(jnm_router)
+    app.include_router(tsd_router)
+    app.include_router(market_router)
+    app.include_router(market_supplier_router)
+    app.include_router(market_platform_router)
     logging.getLogger(__name__).info("api started", extra={"fields": {"env": settings.app_env}})
     return app
 

@@ -25,7 +25,7 @@ def test_register_records_user_and_org(new_client: Callable[[], Client]) -> None
     assert {e["action"] for e in items} == {"user.registered", "organization.created"}
     created = next(e for e in items if e["action"] == "organization.created")
     assert created["actor"]["email"] == "a@example.com"
-    assert created["metadata"] == {"name": "Org A"}
+    assert created["metadata"] == {"name": "Org A", "kind": "company"}
     assert created["resource_id"] == org_id(a)
 
 

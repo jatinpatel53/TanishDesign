@@ -13,6 +13,7 @@ from app.crm.schemas import Dec
 from app.db.models import (
     Customer,
     ImportJob,
+    Lead,
     Membership,
     Product,
     Project,
@@ -22,6 +23,8 @@ from app.db.models import (
     Supplier,
     SupplierOffer,
 )
+from app.leads.schemas import OPEN_STAGES
+from app.leads.service import end_of_today
 from app.tenancy.context import TenantDep
 
 router = APIRouter(prefix="/api/v1/organization", tags=["dashboard"])
@@ -40,6 +43,8 @@ class SummaryOut(BaseModel):
     projects: int
     pipeline_kwp: Dec
     revisions_in_review: int
+    leads_open: int
+    lead_follow_ups_due: int
 
 
 @router.get("/summary")
@@ -118,6 +123,20 @@ def summary(tenant: TenantDep, db: DbDep) -> SummaryOut:
             .where(
                 ProjectRevision.organization_id == org,
                 ProjectRevision.status == "engineering_review",
+            )
+        ),
+        leads_open=count(
+            select(func.count())
+            .select_from(Lead)
+            .where(Lead.organization_id == org, Lead.stage.in_(OPEN_STAGES))
+        ),
+        lead_follow_ups_due=count(
+            select(func.count())
+            .select_from(Lead)
+            .where(
+                Lead.organization_id == org,
+                Lead.stage.in_(OPEN_STAGES),
+                Lead.next_follow_up_at < end_of_today(at),
             )
         ),
     )

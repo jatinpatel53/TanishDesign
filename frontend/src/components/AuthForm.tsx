@@ -90,6 +90,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           </>
         )}
       </p>
+      <p className="mt-2 text-center text-sm text-slate-600">
+        Are you a supplier? <Link className="link" href="/supplier/register">Sell on the marketplace</Link>
+      </p>
     </AuthLayout>
   );
 }

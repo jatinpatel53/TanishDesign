@@ -9,7 +9,7 @@ Build catalogue domain:
 - Approval permissions and audit events.
 - Datasheet/image metadata with a `BlobStore` adapter over private Cloud Storage (V4 signed upload/download URLs, `fake-gcs-server` locally).
 - Suppliers and regional supplier offers with currency, region, validity, MOQ and lead time.
-- JNM inventory model kept separate from supplier offers.
+- TSD inventory model kept separate from supplier offers.
 - Catalogue admin UI: list, filter, product detail, edit, spec version history and approval queue.
 - CSV/XLSX import staging, preview, row-level validation, duplicate detection and atomic publish.
 - Export with CSV formula-injection protection.

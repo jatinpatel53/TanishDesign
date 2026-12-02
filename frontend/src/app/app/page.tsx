@@ -5,7 +5,7 @@ import Icon, { type IconName } from "@/components/ui/Icon";
 import PageHeader from "@/components/ui/PageHeader";
 import StatCard from "@/components/ui/StatCard";
 import ProjectStatusBadge from "@/components/projects/ProjectStatusBadge";
-import { getMe, serverGet } from "@/lib/api";
+import { getMe, isPlatformAdmin, serverGet } from "@/lib/api";
 import { fmtDecimal } from "@/lib/crm";
 import { type ProjectPage, SYSTEM_TYPE_LABEL } from "@/lib/projects";
 import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, CRM_WRITER_ROLES, MANAGER_ROLES, ROLE_LABEL, SOURCING_WRITER_ROLES } from "@/lib/roles";
@@ -25,6 +25,8 @@ type Summary = {
   projects: number;
   pipeline_kwp: string;
   revisions_in_review: number;
+  leads_open: number;
+  lead_follow_ups_due: number;
 };
 
 function greeting(): string {
@@ -42,6 +44,8 @@ export default async function Dashboard() {
   const first = me.user.full_name.split(/\s+/)[0];
 
   if (!mine) {
+    // The platform owner's login has no company of its own: send it straight to the console.
+    if (await isPlatformAdmin()) redirect("/app/platform");
     return (
       <div>
         <PageHeader title={`${greeting()}, ${first}`} />
@@ -49,6 +53,9 @@ export default async function Dashboard() {
       </div>
     );
   }
+
+  // Supplier accounts have their own dashboard.
+  if (mine.organization_kind === "supplier") redirect("/app/supplier");
 
   const [s, recent] = await Promise.all([
     serverGet<Summary>("/organization/summary"),
@@ -123,6 +130,10 @@ export default async function Dashboard() {
         actions={
           CRM_WRITER_ROLES.has(role) ? (
             <>
+              <Link href="/app/leads/new" className="btn btn-secondary">
+                <Icon name="funnel" className="h-4 w-4" />
+                Add lead
+              </Link>
               <Link href="/app/customers/new" className="btn btn-secondary">
                 <Icon name="building" className="h-4 w-4" />
                 Add customer
@@ -145,6 +156,14 @@ export default async function Dashboard() {
 
       {s && (
         <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard
+            label="Open leads"
+            value={s.leads_open}
+            icon="funnel"
+            tone={s.lead_follow_ups_due > 0 ? "sun" : "brand"}
+            href={s.lead_follow_ups_due > 0 ? "/app/leads?due=today" : "/app/leads"}
+            hint={s.lead_follow_ups_due === 1 ? "1 follow-up due today" : `${s.lead_follow_ups_due} follow-ups due today`}
+          />
           <StatCard
             label="Open projects"
             value={s.projects}
@@ -232,8 +251,9 @@ export default async function Dashboard() {
         </section>
       )}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         {[
+          { icon: "funnel" as IconName, title: "Leads", text: "Follow up every enquiry until it becomes a project.", href: "/app/leads" },
           { icon: "sun" as IconName, title: "Projects", text: "Follow every proposal from first estimate to released design.", href: "/app/projects" },
           { icon: "building" as IconName, title: "Customers", text: "Find a customer and the right person to call.", href: "/app/customers" },
           { icon: "box" as IconName, title: "Product catalogue", text: "Search approved specifications and datasheets.", href: "/app/catalogue" },

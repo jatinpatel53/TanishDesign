@@ -29,6 +29,9 @@ class Client:
     def patch(self, url: str, json: object):  # noqa: ANN201
         return self.c.patch(url, json=json, headers=self._h())
 
+    def put(self, url: str, json: object):  # noqa: ANN201
+        return self.c.put(url, json=json, headers=self._h())
+
     def delete(self, url: str):  # noqa: ANN201
         return self.c.delete(url, headers=self._h())
 

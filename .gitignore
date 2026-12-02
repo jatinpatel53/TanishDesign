@@ -21,6 +21,9 @@ Thumbs.db
 *-sa-key*.json
 service-account*.json
 credentials*.json
+# rclone logins for off-site backups (hold cloud-drive tokens)
+operations/selfhost/rclone/
+rclone.conf
 
 backups/
 

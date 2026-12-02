@@ -15,7 +15,7 @@ from app.auth.sessions import create_session, now, set_session_cookies
 from app.auth.tokens import hash_token, new_token
 from app.billing import entitlements
 from app.db.models import Invitation, Membership, Organization, User
-from app.tenancy.context import ManagerDep, TenantContext, TenantDep
+from app.tenancy.context import AnyManagerDep, AnyTenantDep, TenantContext
 from app.tenancy.schemas import (
     AcceptIn,
     InvitationCreatedOut,
@@ -35,7 +35,9 @@ INVITE_TTL = timedelta(days=7)
 
 # ---------------------------------------------------------------- active organization
 @router.post("/api/v1/auth/active-organization")
-def switch_organization(body: SwitchOrgIn, auth: AuthDep, db: DbDep) -> MeOut:
+def switch_organization(
+    body: SwitchOrgIn, auth: AuthDep, db: DbDep, settings: SettingsDep
+) -> MeOut:
     ok = db.scalar(
         select(Membership.id)
         .join(Organization, Organization.id == Membership.organization_id)
@@ -61,7 +63,7 @@ def switch_organization(body: SwitchOrgIn, auth: AuthDep, db: DbDep) -> MeOut:
             actor_user_id=auth.user.id,
         )
     db.commit()
-    return me_response(db, auth.user, auth.session)
+    return me_response(db, settings, auth.user, auth.session)
 
 
 # ---------------------------------------------------------------- members
@@ -101,7 +103,7 @@ def _guard_target(db: DbDep, tenant: TenantContext, target: Membership) -> None:
 
 
 @router.get("/api/v1/organization/members")
-def list_members(tenant: TenantDep, db: DbDep) -> list[MemberOut]:
+def list_members(tenant: AnyTenantDep, db: DbDep) -> list[MemberOut]:
     rows = db.execute(
         select(Membership, User)
         .join(User, User.id == Membership.user_id)
@@ -123,7 +125,7 @@ def list_members(tenant: TenantDep, db: DbDep) -> list[MemberOut]:
 
 @router.patch("/api/v1/organization/members/{membership_id}")
 def change_role(
-    membership_id: uuid.UUID, body: RoleChangeIn, tenant: ManagerDep, db: DbDep
+    membership_id: uuid.UUID, body: RoleChangeIn, tenant: AnyManagerDep, db: DbDep
 ) -> MemberOut:
     target = _member_in_org(db, tenant, membership_id)
     _guard_target(db, tenant, target)
@@ -163,7 +165,7 @@ def change_role(
 @router.delete(
     "/api/v1/organization/members/{membership_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-def remove_member(membership_id: uuid.UUID, tenant: ManagerDep, db: DbDep) -> None:
+def remove_member(membership_id: uuid.UUID, tenant: AnyManagerDep, db: DbDep) -> None:
     target = _member_in_org(db, tenant, membership_id)
     _guard_target(db, tenant, target)
     if target.role == "owner" and _owner_count(db, target.organization_id) <= 1:
@@ -201,7 +203,7 @@ def _expire_stale(db: DbDep, org_id: uuid.UUID | None = None) -> None:
 
 
 @router.get("/api/v1/organization/invitations")
-def list_invitations(tenant: ManagerDep, db: DbDep) -> list[InvitationOut]:
+def list_invitations(tenant: AnyManagerDep, db: DbDep) -> list[InvitationOut]:
     _expire_stale(db, tenant.organization_id)
     db.commit()
     rows = db.scalars(
@@ -214,7 +216,7 @@ def list_invitations(tenant: ManagerDep, db: DbDep) -> list[InvitationOut]:
 
 @router.post("/api/v1/organization/invitations", status_code=status.HTTP_201_CREATED)
 def create_invitation(
-    body: InviteIn, tenant: ManagerDep, db: DbDep, settings: SettingsDep
+    body: InviteIn, tenant: AnyManagerDep, db: DbDep, settings: SettingsDep
 ) -> InvitationCreatedOut:
     if body.role == "owner" and tenant.role != "owner":
         raise AppError(403, "forbidden", "Only an owner can invite an owner")
@@ -240,7 +242,8 @@ def create_invitation(
         )
         .values(status="revoked")
     )
-    entitlements.check(db, tenant.organization_id, "members")
+    if tenant.kind == "company":  # supplier accounts have no plan limits
+        entitlements.check(db, tenant.organization_id, "members")
     token = new_token()
     inv = Invitation(
         organization_id=tenant.organization_id,
@@ -273,7 +276,7 @@ def create_invitation(
 @router.delete(
     "/api/v1/organization/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-def revoke_invitation(invitation_id: uuid.UUID, tenant: ManagerDep, db: DbDep) -> None:
+def revoke_invitation(invitation_id: uuid.UUID, tenant: AnyManagerDep, db: DbDep) -> None:
     inv = db.scalar(
         select(Invitation).where(
             Invitation.id == invitation_id,
@@ -401,4 +404,4 @@ def accept_invitation(
         )
         set_session_cookies(response, settings, token)
     db.commit()
-    return me_response(db, user, sess)
+    return me_response(db, settings, user, sess)

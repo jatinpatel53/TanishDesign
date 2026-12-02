@@ -50,7 +50,11 @@ OptionalAuthDep = Annotated[AuthContext | None, Depends(optional_auth)]
 def client_ip(request: Request) -> str | None:
     # Best effort: uvicorn --proxy-headers resolves X-Forwarded-For. Per-email limits are the
     # primary brute-force control; Cloud Armor adds edge rate limiting at Phase 8.
+    # Behind a Cloudflare Tunnel (self-hosting) the API is reachable only through Cloudflare, so
+    # CF-Connecting-IP, which Cloudflare sets itself, is the visitor's real address.
     host = request.client.host if request.client else None
+    if get_settings().trust_cf_connecting_ip:
+        host = request.headers.get("cf-connecting-ip") or host
     try:
         return str(ipaddress.ip_address(host)) if host else None
     except ValueError:

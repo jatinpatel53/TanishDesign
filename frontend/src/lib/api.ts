@@ -14,7 +14,15 @@ export type Readiness = {
 export type Me = {
   user: { id: string; email: string; full_name: string };
   active_organization_id: string | null;
-  memberships: { organization_id: string; organization_name: string; organization_slug: string; role: string }[];
+  memberships: {
+    organization_id: string;
+    organization_name: string;
+    organization_slug: string;
+    role: string;
+    organization_kind: "company" | "supplier";
+  }[];
+  platform_admin: boolean;
+  tsd_stock: boolean;
 };
 
 export async function getReadiness(): Promise<Readiness | null> {
@@ -49,19 +57,12 @@ export async function serverGet<T>(path: string): Promise<T | null> {
   return (await res.json()) as T;
 }
 
-/** True when the signed-in user is a platform administrator (the API answers 404 otherwise). */
-export const isPlatformAdmin = cache(async () => {
-  const jar = await cookies();
-  try {
-    const res = await fetch(`${apiBaseUrl()}/api/v1/platform/me`, { headers: { cookie: jar.toString() }, cache: "no-store" });
-    return res.ok;
-  } catch {
-    return false;
-  }
-});
-
 /** The signed-in user, or null. */
 export const getMe = cache(() => serverGet<Me>("/auth/me")); // one lookup per request
+
+/** True when the signed-in user is the platform owner. Comes with /auth/me, so it costs no extra call.
+ *  The platform endpoints still check on every request; this only decides what to show. */
+export const isPlatformAdmin = cache(async () => (await getMe())?.platform_admin ?? false);
 
 export type AuditEvent = {
   id: string;

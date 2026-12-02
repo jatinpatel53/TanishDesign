@@ -257,8 +257,8 @@ export default function StockItemView({ item, warehouses, ledger, canEdit, canSh
             </div>
           )}
           {canShare && (
-            <div className="space-y-2 border-t border-slate-100 pt-4" aria-label="JNM stock sharing">
-              <p className="text-sm font-semibold text-slate-900">JNM stock for partners</p>
+            <div className="space-y-2 border-t border-slate-100 pt-4" aria-label="TSD stock sharing">
+              <p className="text-sm font-semibold text-slate-900">TSD stock for partners</p>
               {item.product_id === null ? (
                 <p className="text-sm text-slate-500">Only items linked to a catalogue product can be shared, so partners&apos; bills of materials can match them.</p>
               ) : (
@@ -273,7 +273,7 @@ export default function StockItemView({ item, warehouses, ledger, canEdit, canSh
                         if (!(await saveItem({ shared: on }, on ? "Shared: allowed companies now see this item." : "No longer shared with other companies."))) setShared(!on);
                       }}
                     />
-                    Show to companies allowed JNM stock
+                    Show to companies allowed TSD stock
                   </label>
                   <label className="field-label">
                     Partner price (INR per {unit}, before tax)

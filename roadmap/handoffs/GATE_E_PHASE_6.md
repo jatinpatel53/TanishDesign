@@ -8,7 +8,7 @@ Status: **accepted by the owner on 30 Nov 2026** (installed on the PC: 202 tests
 | BOM generated from a revision and its engineering result | `POST .../revisions/{n}/boms`: module line from the roof layout, inverter line from the newest string check of that revision |
 | Each line stores product, exact approved spec version, quantity, unit, provenance | `bom_lines` (migration 0011); provenance names the layout or the check run |
 | Pricing from a regional supplier offer, alternatives and timestamps shown | cheapest current offer in the BOM's currency and region picked to start; `GET .../lines/{id}/offers` lists every offer with dates, lead time, availability |
-| Pricing from JNM inventory | **Not available**: there is no inventory module yet (see §7). Typed prices with a reference are allowed instead |
+| Pricing from TSD inventory | **Not available**: there is no inventory module yet (see §7). Typed prices with a reference are allowed instead |
 | Snapshot unit price, currency, tax inputs, converted totals at release | `bom_price_snapshots` per line; `bom_headers.totals`; tax and exchange rates are never assumed |
 | Proposal PDF and BOM PDF/XLSX in private GCS, served by signed URL | `app/documents/` (reportlab, openpyxl); objects never overwritten; `.../download` returns a short-lived signed URL |
 | Made in the `tsdc-export` job or a handler for small files | rendered in the request (files are 3–10 KB); `render_document()` is shared so the job can call it later |
@@ -53,7 +53,7 @@ formula injection. The logo must be a verified PNG or JPEG. BOM creation, lines 
 document and branding changes are audited without personal data.
 
 ## 7. Known limits and risks
-- **No JNM inventory price source** yet (no inventory module). Prices come from supplier offers or typed prices.
+- **No TSD inventory price source** yet (no inventory module). Prices come from supplier offers or typed prices.
 - **Tax rates are typed per line.** No GST rate table is assumed; someone must check the rate for each item.
 - The BOM covers modules and inverters derived from the design, plus any catalogue item added by hand. Structure,
   cables, protection and earthing are not derived (no algorithms for them yet).
@@ -70,7 +70,7 @@ migrations 0011 and 0012 on start.
 ## 9. Gate E checklist
 - [x] BOM from revision and engineering result, with exact datasheet versions and provenance
 - [x] Supplier offer pricing with alternatives and dates; typed prices with reference
-- [ ] JNM inventory pricing (waits for the inventory module)
+- [ ] TSD inventory pricing (waits for the inventory module)
 - [x] Release snapshots; later price or catalogue changes don't change released BOMs or documents (tested)
 - [x] Proposal PDF, BOM PDF and Excel in private storage, signed downloads
 - [x] Database-level immutability for released BOMs and documents

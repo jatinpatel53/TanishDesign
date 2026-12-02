@@ -1,7 +1,7 @@
 # Phase 7 check-in: billing, entitlements, inventory and purchasing
 
 Status: **waiting for the owner's review.** Nothing was created or changed on Google Cloud. On 1 Dec 2026 the owner
-chose **Razorpay** and decided that **JNM stock is visible only to companies the owner allows**; both are built
+chose **Razorpay** and decided that **TSD stock is visible only to companies the owner allows**; both are built
 (§11). No Razorpay keys are in the code or the repository: the owner enters them, so no money moves until then.
 
 ## 1. Scope completed
@@ -42,9 +42,9 @@ chose **Razorpay** and decided that **JNM stock is visible only to companies the
   `stock_movements.purchase_order_line_id`; triggers for allowed status changes, draft-only line edits, quote
   lines on their own request, and receipts that keep each order line's received quantity equal to the ledger.
 - `0016`: `provider_plans` (Razorpay plan id per plan of ours; never changed or deleted).
-- `0017`: `jnm_stock_settings` (which company is JNM), `jnm_stock_access` (grants, revoked but never deleted,
-  one open grant per company), `inventory_items.shared` and `partner_price`, `bom_lines.jnm_item_id` and the
-  `jnm_inventory` price source.
+- `0017`: `tsd_stock_settings` (which company is TSD), `tsd_stock_access` (grants, revoked but never deleted,
+  one open grant per company), `inventory_items.shared` and `partner_price`, `bom_lines.tsd_item_id` and the
+  `tsd_inventory` price source.
 - All tested up, down and up again. Head is `0017`; `/readyz` reports it.
 
 ## 4. API and screens
@@ -105,8 +105,8 @@ another company's items, suppliers or warehouses; supplier quotes stay private t
 - The sweep (trial end, cancellations, past-due expiry) runs from the command line; Cloud Scheduler needs
   hosting approval.
 - Plans are not created automatically. Until a platform owner makes an active default plan, no limits apply.
-- JNM stock matches BOM lines by catalogue product, so JNM's items must use products from the shared (global)
-  catalogue; an item linked to JNM's private product will show in the JNM stock list but never match a partner's
+- TSD stock matches BOM lines by catalogue product, so TSD's items must use products from the shared (global)
+  catalogue; an item linked to TSD's private product will show in the TSD stock list but never match a partner's
   BOM line. Partner prices are INR before tax. No reservations: two partners can plan on the same stock.
 - Purchasing is basic: quotes are typed in by the buyer (no email to suppliers), totals are before tax (no GST
   lines), no PDF purchase order yet, one currency per comparison, and a recorded quote does not update the
@@ -126,7 +126,7 @@ To use the platform console, register a user, then run
 - [x] Inventory with append-only ledger and transactional, never-negative balances (tested, including concurrency)
 - [x] A real payment provider: Razorpay (tested against a mocked Razorpay API; the owner enters keys)
 - [x] Supplier quote and purchase requests, purchase orders and receiving (tested, browser run)
-- [x] JNM stock shared only with allowed companies, and as a BOM price source (tested, browser run)
+- [x] TSD stock shared only with allowed companies, and as a BOM price source (tested, browser run)
 - [ ] Stock reservations (later)
 - [ ] Owner review of the screens
 
@@ -150,17 +150,17 @@ To try it (owner only, nothing here enters keys):
    `.env` (never committed) and restart. Razorpay can only reach the webhook once the app is hosted (Phase 8) or
    through a tunnel.
 
-**JNM stock** (`app/jnm/`, migration 0017). In Plans & companies → JNM stock, the platform owner names JNM's
-company and allows or removes each company (with a note and full history; every change is audited). In JNM's
-company, an owner or admin ticks "Show to companies allowed JNM stock" and sets a partner price on each stock
-item. Allowed companies get a "JNM stock" menu entry with on-hand quantities and prices, and see JNM stock in the
-BOM price picker; a new BOM line starts on JNM stock when it has enough and is cheaper than the best before-tax
+**TSD stock** (`app/tsd/`, migration 0017). In Plans & companies → TSD stock, the platform owner names TSD's
+company and allows or removes each company (with a note and full history; every change is audited). In TSD's
+company, an owner or admin ticks "Show to companies allowed TSD stock" and sets a partner price on each stock
+item. Allowed companies get a "TSD stock" menu entry with on-hand quantities and prices, and see TSD stock in the
+BOM price picker; a new BOM line starts on TSD stock when it has enough and is cheaper than the best before-tax
 offer. Removing access makes those draft lines ask for another price before release; released BOMs keep their
-frozen price. Tests: `tests/test_jnm_stock.py`.
+frozen price. Tests: `tests/test_tsd_stock.py`.
 
 Also fixed: the BOM table was slightly wider than its card, which hid the remove-line button and cut off the
 price picker on a laptop screen.
 
 Checks after this work: `pytest` 217 passed, 1 skipped (218 on the PC with the storage test); ruff, mypy, tsc,
-eslint and build clean; smoke 104 checks; browser run (platform grant, sharing an item, partner's JNM stock page
+eslint and build clean; smoke 104 checks; browser run (platform grant, sharing an item, partner's TSD stock page
 on desktop and phone, BOM price picker) with no console errors and no sideways scrolling.

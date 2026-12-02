@@ -20,19 +20,19 @@ from sqlalchemy.exc import IntegrityError
 from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.audit import record
-from app.auth.deps import AuthDep, DbDep
+from app.auth.deps import AuthDep, DbDep, SettingsDep
+from app.auth.owner import is_platform_owner
 from app.auth.sessions import AuthContext
 from app.billing import entitlements, service
 from app.billing.providers import ProviderUnavailable, get_provider
 from app.billing.router import PlanOut, SubscriptionOut, plan_out, sub_out
-from app.db.models import Membership, Organization, PaymentEvent, Plan, PlatformAdmin, Subscription
+from app.db.models import Membership, Organization, PaymentEvent, Plan, Subscription
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform"])
 
 
-def platform_admin(auth: AuthDep, db: DbDep) -> AuthContext:
-    row = db.get(PlatformAdmin, auth.user.id)
-    if row is None or row.revoked_at is not None or row.role != "platform_owner":
+def platform_admin(auth: AuthDep, db: DbDep, settings: SettingsDep) -> AuthContext:
+    if not is_platform_owner(db, settings, auth.user):
         raise AppError(404, "not_found", "Not found")
     return auth
 

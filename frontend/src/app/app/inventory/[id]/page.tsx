@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import StockItemView from "@/components/inventory/StockItemView";
 import PageHeader from "@/components/ui/PageHeader";
 import { getMe, serverGet } from "@/lib/api";
-import type { JnmStatus } from "@/lib/jnm";
+import type { TsdStatus } from "@/lib/tsd";
 import { INVENTORY_WRITER_ROLES, type MovementPage, type StockItem, type Warehouse } from "@/lib/inventory";
 
 export const dynamic = "force-dynamic";
@@ -25,10 +25,10 @@ export default async function StockItemPage({ params }: { params: Promise<{ id: 
     notFound();
   }
   if (!item) notFound();
-  const [warehouses, ledger, jnm] = await Promise.all([
+  const [warehouses, ledger, tsd] = await Promise.all([
     serverGet<Warehouse[]>("/inventory/warehouses"),
     serverGet<MovementPage>(`/inventory/movements?item_id=${id}&limit=50`),
-    serverGet<JnmStatus>("/jnm-stock/status").catch(() => null),
+    serverGet<TsdStatus>("/tsd-stock/status").catch(() => null),
   ]);
   return (
     <>
@@ -42,7 +42,7 @@ export default async function StockItemPage({ params }: { params: Promise<{ id: 
         warehouses={(warehouses ?? []).filter((w) => w.is_active)}
         ledger={ledger ?? { items: [], next_cursor: null }}
         canEdit={INVENTORY_WRITER_ROLES.has(mine.role)}
-        canShare={!!jnm?.is_source && (mine.role === "owner" || mine.role === "admin")}
+        canShare={!!tsd?.is_source && (mine.role === "owner" || mine.role === "admin")}
       />
     </>
   );

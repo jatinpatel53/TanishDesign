@@ -21,7 +21,7 @@ next phase starts. **No GCP resource is created or billed without explicit appro
 | 2.1 | `BlobStore` adapter (GCS + emulator), `stored_files` table, upload request → direct upload → verify (size, type, file signature, checksum recorded) → signed download; audit events; smoke test | **Done** |
 | 2.2 | Catalogue core API: manufacturers, seeded categories, products (tenant-private; global records read-only), typed specification versions with draft → in review → approved → retired, separation of duties, source reference, datasheet link, audit | **Done** |
 | 2.3 | Catalogue UI: list and filter, product detail, edit draft, version history, approval queue, datasheet upload | **Done** |
-| 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; JNM inventory kept separate | **Done** |
+| 2.4 | Suppliers and regional offers (currency, region, validity, MOQ, lead time); prices never touch technical specs; TSD inventory kept separate | **Done** |
 | 2.5 | CSV/XLSX import: staging, preview, row-level validation, duplicate detection, atomic publish; CSV export with formula-injection protection; stale upload cleanup (`tsdc-cleanup` Cloud Run Job). Imports run inside the request (20 MB / 5,000 rows); moving very large files to a Cloud Run Job waits for the Cloud Tasks dispatcher (Phase 5) | **Done** |
 | ✅ | **Check-in: Gate B** | Deferred: the owner reviews everything at the end |
 
@@ -65,7 +65,7 @@ BOM + price snapshots; PDF/XLSX generated in the `tsdc-export` Cloud Run Job, st
 | 6.3 | Migration 0012: append-only `documents`; proposal PDF, BOM PDF and BOM Excel rendered from frozen data only, stored in private GCS (never overwritten), downloaded by signed URL; organization branding (name, logo, colours, contacts) copied into each document | **Done** |
 | 6.4 | Bill of materials screen (build, quantities, prices and alternatives, tax, totals, release checks, history, documents) and Branding screen with preview | **Done** |
 | ⏸ | Files are rendered inside the request (they are small). The `tsdc-export` Cloud Run Job and Cloud Tasks are created with hosting (💳, needs approval); `render_document()` is already shared for that | Later |
-| ⏸ | JNM inventory as a price source waits for the inventory module | Later |
+| ⏸ | TSD inventory as a price source waits for the inventory module | Later |
 | ✅ | **Check-in: Gate E** | **Accepted 30 Nov 2026** |
 
 ## Phase 7 — Billing and entitlements
@@ -80,7 +80,7 @@ Payment adapter, webhook verification and idempotency. **Check-in.**
 | 7.6 | Razorpay adapter (owner's choice): Subscriptions API checkout, signed webhooks, cancellation at Razorpay, reconciliation; migration 0016 `provider_plans`. Keys are entered by the owner | **Done** |
 | ⏸ | Live Razorpay webhooks need the app hosted (or a tunnel); the sweep runs from the command line until Cloud Scheduler is set up with hosting (💳, needs approval) | Later |
 | 7.5 | Migration 0015: purchase requests with approval (four eyes for admins), supplier quote requests and recorded prices with a line-by-line comparison, purchase orders (from a quote or direct), receiving into stock through the ledger with received quantities kept by database triggers; Purchasing screens | **Done** |
-| 7.7 | Migration 0017: JNM stock shared only with companies the platform owner allows (grant and revoke, with history); JNM chooses shared items and partner prices; JNM stock as a BOM price source | **Done** |
+| 7.7 | Migration 0017: TSD stock shared only with companies the platform owner allows (grant and revoke, with history); TSD chooses shared items and partner prices; TSD stock as a BOM price source | **Done** |
 | ⏸ | Stock reservations | Later |
 | ⏳ | **Check-in: Phase 7** | Waiting for owner review |
 

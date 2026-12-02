@@ -13,16 +13,33 @@ import { CATALOGUE_APPROVER_ROLES, CATALOGUE_EDITOR_ROLES, MANAGER_ROLES, ROLE_L
 type Item = { href: string; label: string; icon: IconName; exact?: boolean };
 type Group = { title?: string; items: Item[] };
 
-function navFor(role: string | null, platformAdmin: boolean, jnmStock: boolean): Group[] {
+function navFor(role: string | null, kind: string | null, platformAdmin: boolean, tsdStock: boolean): Group[] {
   const platform: Group[] = platformAdmin
-    ? [{ title: "Platform", items: [{ href: "/app/platform", label: "Plans & companies", icon: "shield" }] }]
+    ? [{ title: "Platform", items: [{ href: "/app/platform", label: "Control center", icon: "shield" }] }]
     : [];
   if (!role) return [{ items: [{ href: "/app", label: "Dashboard", icon: "dashboard", exact: true }] }, ...platform];
+  if (kind === "supplier") {
+    // A marketplace seller only sells: its own listings, quote requests and orders.
+    return [
+      { items: [{ href: "/app/supplier", label: "Dashboard", icon: "dashboard", exact: true }] },
+      {
+        title: "Selling",
+        items: [
+          { href: "/app/supplier/listings", label: "My products & prices", icon: "tag" },
+          { href: "/app/supplier/rfqs", label: "Quote requests", icon: "file" },
+          { href: "/app/supplier/orders", label: "Orders", icon: "truck" },
+        ],
+      },
+      { title: "Organization", items: [{ href: "/app/members", label: "Team", icon: "users" }] },
+      ...platform,
+    ];
+  }
   const catalogue: Item[] = [{ href: "/app/catalogue", label: "Products", icon: "box", exact: true }];
   if (CATALOGUE_EDITOR_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/import", label: "Import", icon: "upload" });
   if (CATALOGUE_APPROVER_ROLES.has(role)) catalogue.push({ href: "/app/catalogue/review", label: "Review queue", icon: "check" });
   catalogue.push({ href: "/app/suppliers", label: "Suppliers", icon: "truck" });
   const sales: Item[] = [
+    { href: "/app/leads", label: "Leads", icon: "funnel" },
     { href: "/app/projects", label: "Projects", icon: "sun" },
     { href: "/app/customers", label: "Customers", icon: "building" },
     { href: "/app/sites", label: "Sites", icon: "map" },
@@ -42,7 +59,15 @@ function navFor(role: string | null, platformAdmin: boolean, jnmStock: boolean):
       items: [
         { href: "/app/inventory", label: "Inventory", icon: "archive" },
         { href: "/app/purchasing", label: "Purchasing", icon: "cart" },
-        ...(jnmStock ? [{ href: "/app/jnm-stock", label: "JNM stock", icon: "box" as IconName }] : []),
+        ...(tsdStock ? [{ href: "/app/tsd-stock", label: "TSD stock", icon: "box" as IconName }] : []),
+      ],
+    },
+    {
+      title: "Marketplace",
+      items: [
+        { href: "/app/market", label: "Buy from suppliers", icon: "cart", exact: true },
+        { href: "/app/market/rfqs", label: "Quote requests", icon: "file" },
+        { href: "/app/market/orders", label: "Marketplace orders", icon: "truck" },
       ],
     },
     { title: "Organization", items: org },
@@ -60,16 +85,63 @@ function isActive(path: string, item: Item, all: Item[]): boolean {
   return path === item.href || path.startsWith(item.href + "/");
 }
 
-type ShellProps = { me: Me; platformAdmin?: boolean; jnmStock?: boolean; children: React.ReactNode };
+type Support = { email: string | null; phone: string | null };
+type ShellProps = { me: Me; platformAdmin?: boolean; tsdStock?: boolean; support?: Support; children: React.ReactNode };
 
-export default function AppShell({ me, platformAdmin = false, jnmStock = false, children }: ShellProps) {
+/** Contact details for Tanish Solar Design support, set with SUPPORT_EMAIL and SUPPORT_PHONE. */
+function HelpMenu({ support }: { support: Support }) {
+  if (!support.email && !support.phone) return null;
+  const digits = support.phone?.replace(/[^\d]/g, "") ?? "";
+  return (
+    <details className="relative">
+      <summary className="btn btn-ghost cursor-pointer list-none" aria-label="Help and support">
+        <Icon name="phone" className="h-4 w-4" />
+        <span className="hidden sm:inline">Help</span>
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-lg">
+        <p className="font-semibold text-slate-900">Tanish Solar Design support</p>
+        <p className="mb-2 text-xs text-slate-500">We usually reply within working hours.</p>
+        <ul className="space-y-1">
+          {support.email && (
+            <li>
+              <a className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-100" href={`mailto:${support.email}`}>
+                <Icon name="mail" className="h-4 w-4" /> {support.email}
+              </a>
+            </li>
+          )}
+          {support.phone && (
+            <>
+              <li>
+                <a className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-100" href={`tel:+${digits}`}>
+                  <Icon name="phone" className="h-4 w-4" /> {support.phone}
+                </a>
+              </li>
+              <li>
+                <a
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-100"
+                  href={`https://wa.me/${digits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="mail" className="h-4 w-4" /> WhatsApp
+                </a>
+              </li>
+            </>
+          )}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+export default function AppShell({ me, platformAdmin = false, tsdStock = false, support = { email: null, phone: null }, children }: ShellProps) {
   const path = usePathname();
   // The drawer belongs to the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === path;
   const setOpen = (v: boolean) => setOpenOn(v ? path : null);
   const active = me.memberships.find((m) => m.organization_id === me.active_organization_id) ?? null;
-  const groups = navFor(active?.role ?? null, platformAdmin, jnmStock);
+  const groups = navFor(active?.role ?? null, active?.organization_kind ?? null, platformAdmin, tsdStock);
   const all = groups.flatMap((g) => g.items);
   const initials = me.user.full_name
     .split(/\s+/)
@@ -151,9 +223,15 @@ export default function AppShell({ me, platformAdmin = false, jnmStock = false, 
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">{active?.organization_name ?? "No organization"}</p>
-            {active && <p className="truncate text-xs text-slate-500">{ROLE_LABEL[active.role] ?? active.role}</p>}
+            {active && (
+              <p className="truncate text-xs text-slate-500">
+                {active.organization_kind === "supplier" ? "Supplier · " : ""}
+                {ROLE_LABEL[active.role] ?? active.role}
+              </p>
+            )}
           </div>
           <OrgSwitcher orgs={me.memberships} active={me.active_organization_id} />
+          <HelpMenu support={support} />
           <div className="hidden items-center gap-2 sm:flex">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-xs font-semibold text-white" aria-hidden>
               {initials}

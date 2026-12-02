@@ -539,16 +539,16 @@ def main() -> int:
     check("platform admin API hidden from tenants", st == 404, st)
     st, _ = owner.call("GET", "/app/platform")
     check("platform admin page hidden from tenants", st == 404, st)
-    st, _ = owner.call("GET", "/api/v1/platform/jnm-stock")
-    check("JNM stock access controls hidden from tenants", st == 404, st)
-    st, body = owner.call("GET", "/api/v1/jnm-stock")
+    st, _ = owner.call("GET", "/api/v1/platform/tsd-stock")
+    check("TSD stock access controls hidden from tenants", st == 404, st)
+    st, body = owner.call("GET", "/api/v1/tsd-stock")
     check(
-        "JNM stock closed to companies without access",
-        st == 403 and isinstance(body, dict) and body.get("code") == "jnm_stock_not_granted",
+        "TSD stock closed to companies without access",
+        st == 403 and isinstance(body, dict) and body.get("code") == "tsd_stock_not_granted",
         st,
     )
-    st, html = owner.call("GET", "/app/jnm-stock")
-    check("JNM stock page explains access", st == 200 and "not available to your company" in str(html), st)
+    st, html = owner.call("GET", "/app/tsd-stock")
+    check("TSD stock page explains access", st == 200 and "not available to your company" in str(html), st)
     st, body = other.call("POST", "/api/v1/billing/webhooks/razorpay", {"event": "x"})
     check("webhook for a provider not in use is unknown", st == 404, st)
     st, body = other.call("POST", "/api/v1/billing/webhooks/test", {"id": "evt_smoke"})

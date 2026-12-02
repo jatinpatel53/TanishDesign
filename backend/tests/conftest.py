@@ -64,10 +64,14 @@ def clean_db(migrated_db: str) -> Iterator[str]:
     with eng.begin() as c:
         c.execute(
             text(
-                "TRUNCATE purchase_order_lines, purchase_orders, quote_lines, quote_requests, "
+                "TRUNCATE lead_capture, lead_activities, leads, "
+                "market_payment_events, market_order_lines, market_orders, "
+                "market_proposal_lines, market_proposals, market_rfq_invites, market_rfq_lines, "
+                "market_rfqs, market_listings, market_settings, supplier_profiles, "
+                "purchase_order_lines, purchase_orders, quote_lines, quote_requests, "
                 "purchase_request_lines, purchase_requests, "
                 "stock_movements, stock_balances, inventory_items, warehouses, "
-                "jnm_stock_access, jnm_stock_settings, provider_plans, "
+                "tsd_stock_access, tsd_stock_settings, provider_plans, "
                 "payments, payment_events, subscriptions, plans, "
                 "documents, bom_price_snapshots, bom_lines, bom_headers, "
                 "calculation_runs, login_attempts, sessions, memberships, invitations, "
@@ -79,7 +83,8 @@ def clean_db(migrated_db: str) -> Iterator[str]:
                 "users, organizations CASCADE"
             )
         )
-        c.execute(text("INSERT INTO jnm_stock_settings (id) VALUES (true)"))
+        c.execute(text("INSERT INTO tsd_stock_settings (id) VALUES (true)"))
+        c.execute(text("INSERT INTO market_settings (id) VALUES (true)"))
     eng.dispose()
     yield migrated_db
 

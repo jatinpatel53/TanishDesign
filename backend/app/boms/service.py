@@ -36,7 +36,7 @@ from app.db.models import (
 from app.design.analysis import analyse
 from app.design.router import load_design
 from app.engineering.inputs import INVERTER_CATEGORIES
-from app.jnm import service as jnm_stock
+from app.tsd import service as tsd_stock
 
 CENT = Decimal("0.01")
 PASSING = ("pass", "warning")
@@ -185,9 +185,9 @@ def offer_options(
         for o, s in rows
     ] + [
         OfferOption(
-            kind="jnm_inventory",
+            kind="tsd_inventory",
             id=j.id,
-            supplier_name="JNM stock",
+            supplier_name="TSD stock",
             region_code="",
             currency_code=j.currency_code,
             unit_price=j.unit_price,
@@ -202,7 +202,7 @@ def offer_options(
             current=True,
             on_hand=j.on_hand,
         )
-        for j in jnm_stock.items(db, org_id, product_id=product_id)
+        for j in tsd_stock.items(db, org_id, product_id=product_id)
         if j.unit_price is not None
     ]
 
@@ -211,8 +211,8 @@ def pick_offer(db: Session, bom: BomHeader, line: BomLine, at: datetime) -> None
     """Start a new line on the cheapest current offer in the BOM's currency (and region, when
     set). The user sees every alternative and can change it; tax is never picked.
 
-    JNM stock (for companies JNM allows) is chosen instead when it has enough on hand and is
-    cheaper than the best offer. JNM prices are before tax, so they are only compared with
+    TSD stock (for companies TSD allows) is chosen instead when it has enough on hand and is
+    cheaper than the best offer. TSD prices are before tax, so they are only compared with
     offers that are also before tax; a tax-inclusive offer cannot be compared without a tax
     rate, which is never assumed, so the offer stays."""
     best: SupplierOffer | None = None
@@ -220,18 +220,18 @@ def pick_offer(db: Session, bom: BomHeader, line: BomLine, at: datetime) -> None
         if o.currency_code == bom.currency_code:
             best = o
             break
-    if bom.currency_code == jnm_stock.CURRENCY:
+    if bom.currency_code == tsd_stock.CURRENCY:
         stock = [
             j
-            for j in jnm_stock.items(db, bom.organization_id, product_id=line.product_id)
+            for j in tsd_stock.items(db, bom.organization_id, product_id=line.product_id)
             if j.unit_price is not None and j.on_hand >= line.quantity
         ]
         if stock:
             j = min(stock, key=lambda x: (x.unit_price, x.sku))
             assert j.unit_price is not None  # noqa: S101
             if best is None or (not best.tax_included and j.unit_price < best.unit_price):
-                line.price_source = "jnm_inventory"
-                line.jnm_item_id = j.id
+                line.price_source = "tsd_inventory"
+                line.tsd_item_id = j.id
                 return
     if best is not None:
         line.price_source = "supplier_offer"
@@ -377,7 +377,7 @@ def copy_bom(db: Session, old: BomHeader, old_lines: list[BomLine], actor: uuid.
                         "provenance",
                         "price_source",
                         "supplier_offer_id",
-                        "jnm_item_id",
+                        "tsd_item_id",
                         "manual_unit_price",
                         "manual_currency_code",
                         "manual_price_reference",
@@ -402,7 +402,7 @@ class LineView:
     offer: SupplierOffer | None
     supplier: Supplier | None
     snapshot: BomPriceSnapshot | None
-    jnm: jnm_stock.JnmItem | None = None  # live JNM stock price, while a draft and still allowed
+    tsd: tsd_stock.TsdItem | None = None  # live TSD stock price, while a draft and still allowed
 
 
 def load_lines(db: Session, bom: BomHeader) -> list[LineView]:
@@ -421,10 +421,10 @@ def load_lines(db: Session, bom: BomHeader) -> list[LineView]:
             select(BomPriceSnapshot).where(BomPriceSnapshot.bom_line_id.in_(ids))
         ):
             snaps[snap.bom_line_id] = snap
-    stock: dict[uuid.UUID, jnm_stock.JnmItem] = {}
+    stock: dict[uuid.UUID, tsd_stock.TsdItem] = {}
     if bom.status == "draft":
-        wanted = [r[0].jnm_item_id for r in rows if r[0].price_source == "jnm_inventory"]
-        stock = jnm_stock.priced(db, bom.organization_id, [i for i in wanted if i is not None])
+        wanted = [r[0].tsd_item_id for r in rows if r[0].price_source == "tsd_inventory"]
+        stock = tsd_stock.priced(db, bom.organization_id, [i for i in wanted if i is not None])
     return [
         LineView(
             r[0],
@@ -433,7 +433,7 @@ def load_lines(db: Session, bom: BomHeader) -> list[LineView]:
             r[3],
             r[4],
             snaps.get(r[0].id),
-            stock.get(r[0].jnm_item_id) if r[0].jnm_item_id else None,
+            stock.get(r[0].tsd_item_id) if r[0].tsd_item_id else None,
         )
         for r in rows
     ]
@@ -521,8 +521,8 @@ def _source(v: LineView) -> tuple[str, Decimal, bool, str | None, datetime | Non
             ref,
             v.offer.valid_to,
         )
-    if ln.price_source == "jnm_inventory" and v.jnm is not None and v.jnm.unit_price is not None:
-        return v.jnm.currency_code, v.jnm.unit_price, False, v.jnm.reference, None
+    if ln.price_source == "tsd_inventory" and v.tsd is not None and v.tsd.unit_price is not None:
+        return v.tsd.currency_code, v.tsd.unit_price, False, v.tsd.reference, None
     if (
         ln.price_source == "manual"
         and ln.manual_unit_price is not None
@@ -640,11 +640,11 @@ def issues(db: Session, bom: BomHeader, r: ProjectRevision, views: list[LineView
                 )
             )
         src = _source(v)
-        if src is None and ln.price_source == "jnm_inventory":
+        if src is None and ln.price_source == "tsd_inventory":
             out.append(
                 Issue(
-                    code="jnm_stock_unavailable",
-                    message=f"{name}: JNM stock is no longer offered for this item; choose "
+                    code="tsd_stock_unavailable",
+                    message=f"{name}: TSD stock is no longer offered for this item; choose "
                     "another price",
                     line_id=ln.id,
                 )
@@ -652,13 +652,13 @@ def issues(db: Session, bom: BomHeader, r: ProjectRevision, views: list[LineView
         elif src is None:
             out.append(Issue(code="price_missing", message=f"{name}: no price", line_id=ln.id))
         else:
-            if v.jnm is not None and ln.price_source == "jnm_inventory":
-                if v.jnm.on_hand < ln.quantity:
+            if v.tsd is not None and ln.price_source == "tsd_inventory":
+                if v.tsd.on_hand < ln.quantity:
                     out.append(
                         Issue(
-                            code="jnm_stock_short",
-                            message=f"{name}: JNM has {v.jnm.on_hand.normalize()} in stock, "
-                            f"the BOM needs {ln.quantity.normalize()}. Check delivery with JNM.",
+                            code="tsd_stock_short",
+                            message=f"{name}: TSD has {v.tsd.on_hand.normalize()} in stock, "
+                            f"the BOM needs {ln.quantity.normalize()}. Check delivery with TSD.",
                             line_id=ln.id,
                             blocking=False,
                         )

@@ -15,6 +15,7 @@ from sqlalchemy.exc import DBAPIError
 from app.billing import service
 from app.billing.providers import ProviderPayment, TestProvider, set_provider
 from app.core.config import Settings, get_settings
+from app.main import app
 from tests.clients import Client, invite, signup
 from tests.test_design import _project
 
@@ -122,6 +123,34 @@ def test_platform_plans_are_admin_only_and_frozen_once_active(
     assert staff.patch(f"{PL}/plans/{team['id']}", {"is_default": True}).status_code == 200
     plans = {p["code"]: p for p in staff.get(f"{PL}/plans").json()}
     assert plans["team"]["is_default"] and not plans["free"]["is_default"]
+
+
+@pytest.mark.db
+def test_only_one_active_platform_owner_can_exist(
+    new_client: Callable[[], Client], clean_db: str
+) -> None:
+    first = signup(new_client, "first-operator@example.com", "First Operator")
+    second = signup(new_client, "second-operator@example.com", "Second Operator")
+    _make_admin(clean_db, first)
+
+    original = app.dependency_overrides.get(get_settings)
+    app.dependency_overrides[get_settings] = lambda: get_settings().model_copy(
+        update={"app_env": "production", "platform_owner_email": "first-operator@example.com"}
+    )
+    try:
+        assert first.get(f"{PL}/me").status_code == 200
+        assert second.get(f"{PL}/me").status_code == 404
+    finally:
+        if original is None:
+            app.dependency_overrides.pop(get_settings, None)
+        else:
+            app.dependency_overrides[get_settings] = original
+
+    with pytest.raises(DBAPIError), create_engine(clean_db).begin() as c:
+        c.execute(
+            text("INSERT INTO platform_admins (user_id, role) " "VALUES (:u, 'platform_owner')"),
+            {"u": second.me()["user"]["id"]},
+        )
 
 
 @pytest.mark.db

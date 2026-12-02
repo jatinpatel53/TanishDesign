@@ -31,9 +31,9 @@ export type BomLine = {
   hsn_code: string | null;
   origin: "derived" | "manual";
   provenance: Record<string, unknown>;
-  price_source: "supplier_offer" | "manual" | "jnm_inventory" | null;
+  price_source: "supplier_offer" | "manual" | "tsd_inventory" | null;
   supplier_offer_id: string | null;
-  jnm_item_id: string | null;
+  tsd_item_id: string | null;
   manual_unit_price: string | null;
   manual_currency_code: string | null;
   manual_price_reference: string | null;
@@ -72,7 +72,7 @@ export type Bom = {
 export type BomSummary = { id: string; revision_number: number; bom_number: number; status: Bom["status"]; currency_code: string; lines: number; gross: string | null; created_at: string; released_at: string | null };
 
 export type OfferOption = {
-  kind: "supplier_offer" | "jnm_inventory";
+  kind: "supplier_offer" | "tsd_inventory";
   id: string;
   supplier_name: string;
   region_code: string;

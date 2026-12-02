@@ -7,6 +7,7 @@ name: tsdc
 x-api-env: &api-env
   APP_ENV: local
   APP_SECRET_KEY: local-dev-secret-key-not-for-hosted-use
+  PLATFORM_OWNER_EMAIL: ${PLATFORM_OWNER_EMAIL:-owner@example.com}
   DATABASE_URL: postgresql+psycopg://tsdc:tsdc@db:5432/tsdc
   GCP_PROJECT_ID: local-dev
   GCS_BUCKET_FILES: tsdc-local-files

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.errors import AppError
 from app.audit import record
 from app.auth.deps import AuthDep, DbDep, SettingsDep, client_ip
+from app.auth.owner import is_platform_owner
 from app.auth.passwords import hash_password, needs_rehash, verify_password
 from app.auth.schemas import LoginIn, MembershipOut, MeOut, RegisterIn, UserOut
 from app.auth.sessions import (
@@ -22,6 +23,7 @@ from app.auth.sessions import (
 )
 from app.core.config import Settings
 from app.db.models import LoginAttempt, Membership, Organization, User, UserSession
+from app.tsd import service as tsd_service
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 log = logging.getLogger(__name__)
@@ -32,9 +34,15 @@ def _slugify(name: str) -> str:
     return f"{base}-{secrets.token_hex(3)}"
 
 
-def me_response(db: Session, user: User, sess: UserSession) -> MeOut:
+def me_response(db: Session, settings: Settings, user: User, sess: UserSession) -> MeOut:
     rows = db.execute(
-        select(Membership.role, Organization.id, Organization.name, Organization.slug)
+        select(
+            Membership.role,
+            Organization.id,
+            Organization.name,
+            Organization.slug,
+            Organization.kind,
+        )
         .join(Organization, Organization.id == Membership.organization_id)
         .where(
             Membership.user_id == user.id,
@@ -45,20 +53,30 @@ def me_response(db: Session, user: User, sess: UserSession) -> MeOut:
     ).all()
     # The active organization may have gone away (membership removed, org suspended).
     # Fall back to the first remaining one so the session never points at a lost tenant.
-    valid = {oid for _, oid, _, _ in rows}
+    valid = {r[1] for r in rows}
     fallback = rows[0][1] if rows else None
     if sess.active_organization_id not in valid and sess.active_organization_id != fallback:
         sess.active_organization_id = fallback
         db.commit()
+    org = sess.active_organization_id
+    kinds = {r[1]: r[4] for r in rows}
     return MeOut(
         user=UserOut(id=user.id, email=user.email, full_name=user.full_name),
-        active_organization_id=sess.active_organization_id,
+        active_organization_id=org,
         memberships=[
             MembershipOut(
-                organization_id=oid, organization_name=name, organization_slug=slug, role=role
+                organization_id=oid,
+                organization_name=name,
+                organization_slug=slug,
+                role=role,
+                organization_kind=kind,
             )
-            for role, oid, name, slug in rows
+            for role, oid, name, slug, kind in rows
         ],
+        platform_admin=is_platform_owner(db, settings, user),
+        tsd_stock=org is not None
+        and kinds.get(org) == "company"
+        and tsd_service.access(db, org).allowed,
     )
 
 
@@ -89,18 +107,25 @@ def _too_many_failures(db: Session, settings: Settings, email: str, ip: str | No
     return (by_ip or 0) >= settings.login_max_failures_per_ip
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(
-    body: RegisterIn, request: Request, response: Response, db: DbDep, settings: SettingsDep
-) -> MeOut:
-    """Self-service sign-up: creates the user, a new organization, and an owner membership."""
+def create_account(
+    db: Session,
+    settings: Settings,
+    request: Request,
+    body: RegisterIn,
+    *,
+    kind: str = "company",
+) -> tuple[User, Organization, UserSession, str]:
+    """The user, their new organization, an owner membership and a session. Not committed:
+    the caller adds anything else that belongs to the sign-up, commits, then sets the cookies."""
     user = User(
         email=body.email,
         full_name=body.full_name,
         password_hash=hash_password(body.password),
         status="active",
     )
-    org = Organization(name=body.organization_name, slug=_slugify(body.organization_name))
+    org = Organization(
+        name=body.organization_name, slug=_slugify(body.organization_name), kind=kind
+    )
     db.add_all([user, org])
     try:
         db.flush()
@@ -124,15 +149,24 @@ def register(
         resource_id=org.id,
         organization_id=org.id,
         actor_user_id=user.id,
-        metadata={"name": org.name},
+        metadata={"name": org.name, "kind": kind},
     )
     sess, token = create_session(
         db, settings, user, ip=client_ip(request), user_agent=request.headers.get("user-agent")
     )
+    return user, org, sess, token
+
+
+@router.post("/register", status_code=status.HTTP_201_CREATED)
+def register(
+    body: RegisterIn, request: Request, response: Response, db: DbDep, settings: SettingsDep
+) -> MeOut:
+    """Self-service sign-up: creates the user, a new company, and an owner membership."""
+    user, _org, sess, token = create_account(db, settings, request, body)
     db.commit()
     set_session_cookies(response, settings, token)
     log.info("user registered", extra={"fields": {"user_id": str(user.id)}})
-    return me_response(db, user, sess)
+    return me_response(db, settings, user, sess)
 
 
 @router.post("/login")
@@ -168,7 +202,7 @@ def login(
     )
     db.commit()
     set_session_cookies(response, settings, token)
-    return me_response(db, user, sess)
+    return me_response(db, settings, user, sess)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -187,5 +221,5 @@ def logout(auth: AuthDep, response: Response, db: DbDep, settings: SettingsDep) 
 
 
 @router.get("/me")
-def me(auth: AuthDep, db: DbDep) -> MeOut:
-    return me_response(db, auth.user, auth.session)
+def me(auth: AuthDep, db: DbDep, settings: SettingsDep) -> MeOut:
+    return me_response(db, settings, auth.user, auth.session)

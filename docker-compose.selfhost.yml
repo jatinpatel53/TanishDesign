@@ -2,11 +2,20 @@
 # Start / update:
 #   docker compose -f docker-compose.selfhost.yml --env-file .env.production up -d --build
 # Nothing listens on the network except the web app on 127.0.0.1:8080 (this PC only).
-# The public site reaches the web app only through the tunnel container.
+# The public site reaches the web app (and, with the /api path rule, the API) only through the
+# tunnel container. Sizing and tuning: operations/PERFORMANCE.md. Every limit below can be changed
+# in .env.production without editing this file.
 name: tsdc-prod
 
-x-restart: &restart
+x-logging: &logging
+  # Docker keeps container logs forever by default; cap them so the disk never fills.
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-base: &base
   restart: unless-stopped
+  <<: *logging
 
 x-api: &api
   image: tsdc-api:prod
@@ -18,18 +27,50 @@ x-api: &api
     LOCAL_STORAGE_DIR: /data/files
     TASKS_BACKEND: inline
     PUBLIC_APP_URL: ${PUBLIC_APP_URL:?set PUBLIC_APP_URL in .env.production}
+    PLATFORM_OWNER_EMAIL: ${PLATFORM_OWNER_EMAIL:?set PLATFORM_OWNER_EMAIL in .env.production}
     CORS_ORIGINS: '["${PUBLIC_APP_URL}"]'
     PAYMENT_PROVIDER: razorpay
+    # Every request reaches the API through Cloudflare, so its CF-Connecting-IP header is the
+    # visitor's real address (used by the sign-in rate limits).
+    TRUST_CF_CONNECTING_IP: "true"
+    # Database connections per API process. 3 processes x (10 + 5) plus the jobs container stay
+    # well under PostgreSQL's max_connections (100).
+    DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+    DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+    # API processes, so one customer's PDF or Excel export does not slow everyone else down.
+    # About one per CPU core you can spare. Read by uvicorn only (the api service).
+    WEB_CONCURRENCY: ${API_WORKERS:-3}
   volumes: [files:/data/files]
 
 services:
   db:
-    <<: *restart
+    <<: *base
     image: postgres:16
     environment:
       POSTGRES_USER: tsdc
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: tsdc
+    # PostgreSQL's defaults assume a tiny machine (128 MB cache). Sized here for a 2 GB container
+    # on an SSD; raise PG_SHARED_BUFFERS to about a quarter of DB_MEMORY if you give it more.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - max_connections=100
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+    shm_size: 256mb
+    mem_limit: ${DB_MEMORY:-2g}
+    cpus: ${DB_CPUS:-2}
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tsdc -d tsdc"]
@@ -39,19 +80,22 @@ services:
 
   files-init:
     # The API runs as uid 10001; give it the files volume once.
+    <<: *logging
     image: busybox:1.36
     command: ["sh", "-c", "chown -R 10001:10001 /data/files"]
     volumes: [files:/data/files]
 
   migrate:
-    <<: *api
+    <<: [*api, *logging]
     build: { context: ., dockerfile: backend/Dockerfile }
     command: ["alembic", "upgrade", "head"]
     depends_on:
       db: { condition: service_healthy }
 
   api:
-    <<: [*api, *restart]
+    <<: [*api, *base]
+    mem_limit: ${API_MEMORY:-1536m}
+    cpus: ${API_CPUS:-3}
     depends_on:
       migrate: { condition: service_completed_successfully }
       files-init: { condition: service_completed_successfully }
@@ -63,14 +107,19 @@ services:
 
   jobs:
     # Daily housekeeping, the self-hosted stand-in for Cloud Scheduler: expire unfinished
-    # uploads, end overdue subscriptions and expired checkouts, and compare payments with Razorpay.
-    <<: [*api, *restart]
+    # uploads, prune old sign-ins, end overdue subscriptions and expired checkouts, compare
+    # payments with Razorpay, and the marketplace sweep (expire unpaid orders, close RFQs, pay
+    # suppliers for shipped orders nobody confirmed within the release period).
+    <<: [*api, *base]
+    mem_limit: ${JOBS_MEMORY:-512m}
+    cpus: ${JOBS_CPUS:-1}
     command:
       - sh
       - -c
       - |
         while true; do
           python -m app.jobs cleanup
+          python -m app.jobs market
           python -m app.billing.admin sweep
           python -m app.billing.admin reconcile --days 35
           sleep 86400
@@ -79,7 +128,7 @@ services:
       api: { condition: service_healthy }
 
   web:
-    <<: *restart
+    <<: *base
     image: tsdc-web:prod
     build: { context: frontend }
     environment:
@@ -87,24 +136,32 @@ services:
       # Satellite view in the roof layout; empty key = off (operations/SITE_IMAGERY.md).
       IMAGERY_PROVIDER: ${IMAGERY_PROVIDER:-google}
       IMAGERY_API_KEY: ${IMAGERY_API_KEY:-}
+      # Shown under "Help" in the app header; leave both empty to hide it.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_PHONE: ${SUPPORT_PHONE:-}
+    mem_limit: ${WEB_MEMORY:-768m}
+    cpus: ${WEB_CPUS:-1.5}
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       api: { condition: service_healthy }
 
   tunnel:
-    # Cloudflare Tunnel connector. In the Cloudflare dashboard, point the public hostname at
-    # http://web:8080. The token comes from .env.production, entered by the owner.
-    <<: *restart
+    # Cloudflare Tunnel connector. In the Cloudflare dashboard, route the public hostname's
+    # /api/ path to http://api:8080 and everything else to http://web:8080
+    # (operations/PERFORMANCE.md). The token comes from .env.production, entered by the owner.
+    <<: *base
     image: cloudflare/cloudflared:2026.11.2
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?paste your tunnel token into .env.production}
-    depends_on: [web]
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on: [web, api]
 
   backup:
     # Nightly database dump and file archive into BACKUP_DIR on this PC, kept for
-    # BACKUP_KEEP_DAYS days. Copy that folder off this PC too (see the runbook).
-    <<: *restart
+    # BACKUP_KEEP_DAYS days. The optional "offsite" service copies them off this PC.
+    <<: *base
     image: postgres:16
     environment:
       PGHOST: db
@@ -114,6 +171,8 @@ services:
       KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-21}
       TZ: UTC
+    mem_limit: 512m
+    cpus: 1
     volumes:
       - files:/data/files:ro
       - ${BACKUP_DIR:-./backups}:/backups
@@ -121,6 +180,35 @@ services:
     entrypoint: ["sh", "/backup.sh"]
     depends_on:
       db: { condition: service_healthy }
+
+  offsite:
+    # Optional: copies the backup folder to cloud storage (Google Drive, OneDrive, S3, ...) every
+    # few hours with rclone, so a dead disk does not take the backups with it. Turn on with
+    #   docker compose ... --profile offsite up -d
+    # after making an rclone remote (operations/PERFORMANCE.md, "Off-site backups").
+    <<: *base
+    profiles: [offsite]
+    image: rclone/rclone:${RCLONE_VERSION:-1.68}
+    environment:
+      REMOTE: ${OFFSITE_REMOTE:-}
+    mem_limit: 256m
+    cpus: 0.5
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+      - ${RCLONE_CONFIG_DIR:-./operations/selfhost/rclone}:/config/rclone
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -z "$$REMOTE" ]; then
+          echo "Set OFFSITE_REMOTE (for example gdrive:TSDC-backups) in .env.production"; exit 1
+        fi
+        while true; do
+          rclone copy /backups "$$REMOTE" --exclude ".tmp-*/**" --transfers 2 \
+            && echo "offsite copy done $$(date -u +%FT%TZ)" || echo "offsite copy FAILED"
+          sleep 21600
+        done
+    depends_on: [backup]
 
 volumes:
   pgdata:

@@ -3,7 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import JnmAccessPanel from "@/components/jnm/JnmAccessPanel";
+import MarketAdminPanel from "@/components/market/MarketAdminPanel";
+import SuppliersAdminPanel from "@/components/market/SuppliersAdminPanel";
+import TsdAccessPanel from "@/components/tsd/TsdAccessPanel";
+import ActivityPanel from "@/components/platform/ActivityPanel";
+import PlatformOverview from "@/components/platform/PlatformOverview";
+import ReasonForm from "@/components/platform/ReasonForm";
+import UsersPanel from "@/components/platform/UsersPanel";
 import Icon from "@/components/ui/Icon";
 import {
   type OrgRow,
@@ -16,10 +22,22 @@ import {
   priceLabel,
 } from "@/lib/billing";
 import { type ApiError, apiCall, apiGet, apiPatch, apiPost, describeError } from "@/lib/client";
-import type { PlatformJnm } from "@/lib/jnm";
+import type { MarketSettings, MarketSummary, PlatformOrder, PlatformSupplier } from "@/lib/market";
+import type { PlatformTsd } from "@/lib/tsd";
+import { type ActivityPage, type Overview, type PlatformUser, STATUS_BADGE } from "@/lib/platform";
 
-type Props = { plans: Plan[]; orgs: OrgRow[]; events: PaymentEvent[]; jnm: PlatformJnm | null };
-type Tab = "plans" | "companies" | "jnm" | "payments";
+type Props = {
+  plans: Plan[];
+  orgs: OrgRow[];
+  events: PaymentEvent[];
+  tsd: PlatformTsd | null;
+  overview: Overview | null;
+  users: PlatformUser[];
+  activity: ActivityPage | null;
+  suppliers: PlatformSupplier[];
+  market: { summary: MarketSummary | null; settings: MarketSettings | null; orders: PlatformOrder[] };
+};
+type Tab = "overview" | "companies" | "users" | "suppliers" | "market" | "plans" | "tsd" | "payments" | "activity";
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
   draft: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -180,9 +198,10 @@ function GrantForm({ org, plans, onDone }: { org: OrgRow; plans: Plan[]; onDone:
   );
 }
 
-export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm }: Props) {
+export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd, overview, users, activity, suppliers, market }: Props) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("plans");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [statusFor, setStatusFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -211,6 +230,19 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
     else setError(describeError(res.error));
   }
 
+  async function setOrgStatus(o: OrgRow, status: "active" | "suspended", reason: string) {
+    const res = await apiPatch<{ status: string }>(`/platform/organizations/${o.id}/status`, { status, reason });
+    if (!res.ok) return report(null, res.error);
+    setOrgs((all) => all.map((x) => (x.id === o.id ? { ...x, status: res.data.status } : x)));
+    setStatusFor(null);
+    report(
+      status === "suspended"
+        ? `${o.name} is suspended. Its team cannot open the company until you reactivate it.`
+        : `${o.name} is active again.`,
+      null,
+    );
+  }
+
   async function reconcile() {
     setBusy(true);
     const res = await apiCall<Reconciliation>("GET", "/platform/billing/reconcile?days=35");
@@ -220,23 +252,34 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
   }
 
   const tabs: [Tab, string][] = [
-    ["plans", "Plans"],
+    ["overview", "Overview"],
     ["companies", "Companies"],
-    ["jnm", "JNM stock"],
+    ["users", "Users"],
+    ["suppliers", "Suppliers"],
+    ["market", "Marketplace"],
+    ["plans", "Plans"],
+    ["tsd", "TSD stock"],
     ["payments", "Payment messages"],
+    ["activity", "Activity"],
   ];
+
+  const open = (t: Tab) => {
+    setTab(t);
+    setError(null);
+    setNotice(null);
+  };
 
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Platform sections" className="flex gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label="Platform sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {tabs.map(([k, label]) => (
           <button
             key={k}
             type="button"
             role="tab"
             aria-selected={tab === k}
-            onClick={() => setTab(k)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+            onClick={() => open(k)}
+            className={`-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${
               tab === k ? "border-brand text-brand-dark" : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
@@ -247,6 +290,12 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
 
       {error && <p role="alert" className="alert-error">{error}</p>}
       {notice && <p role="status" className="alert-success">{notice}</p>}
+
+      {tab === "overview" && <PlatformOverview o={overview} onOpen={open} />}
+      {tab === "users" && <UsersPanel initial={users} report={report} />}
+      {tab === "activity" && <ActivityPanel initial={activity} report={report} />}
+      {tab === "suppliers" && <SuppliersAdminPanel initial={suppliers} report={report} />}
+      {tab === "market" && <MarketAdminPanel summary={market.summary} settings={market.settings} orders={market.orders} report={report} />}
 
       {tab === "plans" && (
         <>
@@ -333,7 +382,14 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
                 <div key={o.id} className="card card-body">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900">{o.name}</p>
+                      <p className="font-semibold text-slate-900">
+                        {o.name}
+                        {o.status !== "active" && (
+                          <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${STATUS_BADGE[o.status] ?? ""}`}>
+                            {o.status}
+                          </span>
+                        )}
+                      </p>
                       <p className="text-xs text-slate-500">Joined {day(o.created_at)}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -343,8 +399,28 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setGranting(granting === o.id ? null : o.id)}>
                         Give plan
                       </button>
+                      {o.status === "active" && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => setStatusFor(statusFor === o.id ? null : o.id)}>
+                          Suspend
+                        </button>
+                      )}
+                      {o.status === "suspended" && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setStatusFor(statusFor === o.id ? null : o.id)}>
+                          Reactivate
+                        </button>
+                      )}
                     </div>
                   </div>
+                  {statusFor === o.id && (
+                    <ReasonForm
+                      label={o.status === "active" ? "Why suspend this company? (kept in the activity log; their plan is not cancelled)" : "Why reactivate it?"}
+                      button={o.status === "active" ? "Suspend company" : "Reactivate company"}
+                      danger={o.status === "active"}
+                      placeholder={o.status === "active" ? "Terms violation" : "Resolved"}
+                      onSubmit={(reason) => setOrgStatus(o, o.status === "active" ? "suspended" : "active", reason)}
+                      onCancel={() => setStatusFor(null)}
+                    />
+                  )}
                   <p className="mt-2 text-sm text-slate-600">
                     {o.usage.members} members · {o.usage.active_projects} active projects · {o.usage.documents_per_month} documents this month
                   </p>
@@ -365,7 +441,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, jnm 
         </>
       )}
 
-      {tab === "jnm" && <JnmAccessPanel initial={jnm} />}
+      {tab === "tsd" && <TsdAccessPanel initial={tsd} />}
 
       {tab === "payments" && (
         <>

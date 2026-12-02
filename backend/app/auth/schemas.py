@@ -31,6 +31,7 @@ class MembershipOut(BaseModel):
     organization_name: str
     organization_slug: str
     role: str
+    organization_kind: str = "company"  # or "supplier" (marketplace seller)
 
 
 class UserOut(BaseModel):
@@ -43,3 +44,6 @@ class MeOut(BaseModel):
     user: UserOut
     active_organization_id: uuid.UUID | None
     memberships: list[MembershipOut]
+    # Shell flags, so the web app needs one call per page instead of three.
+    platform_admin: bool = False
+    tsd_stock: bool = False  # the active company may see TSD stock

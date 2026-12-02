@@ -377,7 +377,13 @@ def test_cleanup_expires_stale_uploads_and_imports(
             result = run_cleanup(db, store, now() + timedelta(seconds=1))
     finally:
         eng.dispose()
-    assert result == {"uploads_expired": 1, "imports_expired": 1, "staging_rows_deleted": 6}
+    assert result == {
+        "uploads_expired": 1,
+        "imports_expired": 1,
+        "staging_rows_deleted": 6,
+        "sessions_deleted": 0,  # every sign-in in this test is fresh
+        "login_attempts_deleted": 0,
+    }
     assert stale_key not in store.objects
     st = sql(clean_db, "SELECT status FROM stored_files WHERE id = :id", id=started["id"])
     assert st == "expired"

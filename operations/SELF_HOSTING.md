@@ -25,6 +25,8 @@ docker compose -f docker-compose.selfhost.yml --env-file .env.production
 3. On the install page, choose **Docker**. Copy only the long token after `--token`. Don't run the command:
    the stack's `tunnel` container runs cloudflared for you.
 4. **Public hostname:** subdomain `app` (or your choice), your domain, service type **HTTP**, URL **`web:8080`**.
+   Then add a second public hostname with the same subdomain, **Path** `^/api/`, URL **`api:8080`**, and
+   drag it above the first ([PERFORMANCE.md](PERFORMANCE.md) section 2.1).
 5. Recommended: SSL/TLS → Edge Certificates → *Always Use HTTPS* on.
 
 ### 1c. The settings file (owner)
@@ -34,9 +36,14 @@ notepad .env.production
 ```
 `new-env.ps1` fills in random `APP_SECRET_KEY` and `POSTGRES_PASSWORD`. You type:
 - `PUBLIC_APP_URL`: the full public address, for example `https://app.yourdomain.com`.
+- `PLATFORM_OWNER_EMAIL`: the sole Tanish Solar Design administrator's login email.
 - `TUNNEL_TOKEN`: from step 1b.3.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`: Razorpay Dashboard, **Live mode** → Account & Settings → API Keys.
 - `PAYMENT_WEBHOOK_SECRET`: a long random phrase you make up. Use the same phrase in step 1e.
+- `SUPPORT_EMAIL`, `SUPPORT_PHONE`: shown to customers under **Help** in the app header.
+- Capacity settings (`API_WORKERS`, `*_CPUS`, `*_MEMORY`): the defaults suit a 4-core, 16 GB PC. See
+  [PERFORMANCE.md](PERFORMANCE.md) before changing them, and for the Cloudflare settings (route
+  `/api/` to `api:8080`, caching, rate limiting), uptime monitoring and off-site backups.
 
 `.env.production` is git-ignored. Never commit it, email it, or paste it into chat.
 
@@ -47,10 +54,16 @@ docker compose down          # development stack; its test data stays in its own
 P up -d --build
 P ps                         # api, web, jobs, tunnel, backup and db should be "running"/"healthy"
 ```
-Open `PUBLIC_APP_URL` in a browser, register your company, then make yourself the platform owner:
+Create the platform-owner login. Its login ID is `PLATFORM_OWNER_EMAIL`; you type the password twice
+(at least 12 characters). It is never put on the command line:
 ```powershell
-P exec api python -m app.billing.admin grant-admin you@yourdomain.com
+P exec api python -m app.billing.admin create-owner --name "Your Name"
 ```
+Then sign in at `PUBLIC_APP_URL/admin` to open the Platform Control Center.
+
+Forgot the password? `P exec api python -m app.billing.admin reset-owner-password` sets a new one and signs
+out every browser using the old one. (If you already registered that email through the website, use
+`grant-admin you@yourdomain.com` instead of `create-owner`.)
 
 ### 1e. Razorpay webhook (owner, Razorpay Dashboard, Live mode)
 Account & Settings → Webhooks → **Add new webhook**:
@@ -60,6 +73,19 @@ Account & Settings → Webhooks → **Add new webhook**:
   `subscription.completed`
 
 Then, in the app's Platform console, check the plans and prices before any company pays.
+
+### 1f. Supplier marketplace payments (owner; see ADR-0004)
+Do these before the first marketplace order. Get a CA to confirm the GST TCS, 194-O TDS and invoicing first.
+1. Ask Razorpay to activate **Route** on your account (Dashboard → Route).
+2. Add a **second webhook** (Account & Settings → Webhooks → Add new webhook):
+   - URL: `https://app.yourdomain.com/api/v1/market/webhooks/razorpay`
+   - Secret: the same phrase as `PAYMENT_WEBHOOK_SECRET`
+   - Events: `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`
+3. For each supplier you approve:
+   - Create a linked account under Route → Linked accounts, with the supplier's KYC and bank details.
+   - Paste its `acc_...` id in Platform console → Suppliers → Payout account. A supplier without one is not paid:
+     the payout waits and is retried by the daily job.
+4. Check the margin and withholding rates in Platform console → Marketplace.
 
 ## 2. Everyday operations
 

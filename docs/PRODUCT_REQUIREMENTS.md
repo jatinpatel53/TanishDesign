@@ -1,15 +1,15 @@
 # Product Requirements Document (PRD)
 
 ## 1. Product vision
-JNM Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs, distributors and design teams to create solar projects, validate designs, generate bills of materials and commercial proposals, and source materials from JNM inventory or external suppliers.
+Tanish Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs, distributors and design teams to create solar projects, validate designs, generate bills of materials and commercial proposals, and source materials from TSD inventory or external suppliers.
 
 ## 2. Users and roles
-- Platform Owner (JNM): manages tenants, global catalogue governance, plans, platform settings and support access under audited controls.
+- Platform Owner (Tanish Solar Design): one designated account manages tenants, global catalogue governance, plans, platform settings, TSD inventory access and support access under audited controls.
 - Tenant Owner/Admin: manages company profile, users, roles, branding and subscription.
 - Designer/Engineer: creates projects, layouts, runs engineering checks and releases design revisions where permitted.
 - Sales User: manages customers, proposals and commercial pricing.
 - Procurement User: compares supplier offers, creates purchase requests/orders.
-- Warehouse User: manages JNM/tenant inventory where enabled.
+- Warehouse User: manages TSD/tenant inventory where enabled.
 - Viewer/Customer: views shared proposals and approved documents.
 - Catalogue Editor/Approver: creates and verifies product records; approval must be separate from routine editing for controlled records.
 
@@ -27,7 +27,7 @@ JNM Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs
 - Typed technical specifications with units, source references, datasheet attachments and verification status.
 - Versioned specifications with effective dates and approval workflow.
 - Regional supplier offers are separate from technical product master: supplier, region, currency, price, MOQ, lead time, stock status, validity and source.
-- JNM inventory is separate from supplier offers.
+- TSD inventory is separate from supplier offers.
 - Compatibility rules are explicit, versioned and explainable.
 - Import/export via CSV/XLSX. Google Sheets may be an optional import source only; never the source of truth.
 - Duplicate detection by manufacturer + MPN and normalized identifiers.
@@ -61,7 +61,7 @@ JNM Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs
 ### 3.6 BOM and commercial documents
 - BOM lines reference product and specification version.
 - Quantity formulas and engineering provenance are stored.
-- Price snapshots capture supplier/JNM source, currency, tax, validity and timestamp.
+- Price snapshots capture supplier/TSD source, currency, tax, validity and timestamp.
 - PDF proposal, technical summary, BOM PDF/XLSX and SLD/drawing exports.
 - Released documents are immutable artifacts; regenerate as a new revision.
 
@@ -69,7 +69,7 @@ JNM Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs
 - Supplier comparison and quote requests.
 - Purchase orders and receipts.
 - Warehouse and stock movements with immutable transaction history.
-- Reservation/availability rules; never treat a supplier offer as JNM stock.
+- Reservation/availability rules; never treat a supplier offer as TSD stock.
 
 ### 3.8 Subscription and billing
 - Plans, feature entitlements, seat/project/storage limits.
@@ -105,5 +105,5 @@ JNM Solar Design Cloud is a multi-tenant web platform for solar installers, EPCs
 - Unbounded support for every country's electrical standards.
 - Fully autonomous AI engineering approval.
 - Detailed CFD, structural engineering certification or guaranteed shading/yield simulation.
-- Marketplace escrow/payment settlement.
+- ~~Marketplace escrow/payment settlement.~~ Now in scope: supplier marketplace with platform-collected payments (ADR-0004).
 - Live inverter monitoring.

@@ -4,7 +4,9 @@
 // with a load balancer routes /api to the API service, this proxy can be removed.
 import { apiBaseUrl } from "@/lib/api";
 
-const FORWARD_REQUEST = ["cookie", "content-type", "x-csrf-token", "user-agent", "x-request-id", "idempotency-key", "x-razorpay-signature", "x-razorpay-event-id"];
+// Behind a Cloudflare Tunnel, /api/* should go straight to the API (operations/PERFORMANCE.md);
+// this proxy stays as the fallback and for environments without that routing.
+const FORWARD_REQUEST = ["cookie", "content-type", "x-csrf-token", "user-agent", "x-request-id", "idempotency-key", "x-razorpay-signature", "x-razorpay-event-id", "cf-connecting-ip"];
 const DROP_RESPONSE = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "set-cookie"]);
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }): Promise<Response> {

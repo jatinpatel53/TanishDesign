@@ -4,22 +4,26 @@
   marked expired after a day and any object that did arrive is deleted.
 - Imports left in preview for more than a week expire, and the staging rows of expired and
   cancelled imports are deleted. Published imports keep their rows as the record of what
-  was created."""
+  was created.
+- Sign-in sessions that ended (signed out, expired or idle) more than 30 days ago, and failed or
+  successful sign-in attempts older than 30 days, are deleted so the tables stay small. Rate
+  limiting only looks at the last few minutes of attempts; the audit log keeps sign-ins."""
 
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.audit import record
 from app.auth.sessions import now
-from app.db.models import ImportJob, ImportRow, StoredFile
+from app.db.models import ImportJob, ImportRow, LoginAttempt, StoredFile, UserSession
 from app.storage.blobstore import BlobStore
 
 PENDING_UPLOAD_HOURS = 24
 PREVIEW_DAYS = 7
+KEEP_SIGN_IN_DAYS = 30
 BATCH = 500
 
 
@@ -83,8 +87,35 @@ def expire_imports(db: Session, at: datetime) -> tuple[int, int]:
     return len(jobs), len(deleted)
 
 
+def prune_sign_ins(db: Session, at: datetime) -> tuple[int, int]:
+    cutoff = at - timedelta(days=KEEP_SIGN_IN_DAYS)
+    sessions = db.execute(
+        delete(UserSession)
+        .where(
+            or_(
+                UserSession.revoked_at < cutoff,
+                UserSession.expires_at < cutoff,
+                UserSession.last_seen_at < cutoff,
+            )
+        )
+        .returning(UserSession.id)
+    ).all()
+    attempts = db.execute(
+        delete(LoginAttempt).where(LoginAttempt.created_at < cutoff).returning(LoginAttempt.id)
+    ).all()
+    db.commit()
+    return len(sessions), len(attempts)
+
+
 def run_cleanup(db: Session, store: BlobStore, at: datetime | None = None) -> dict[str, int]:
     at = at or now()
     uploads = expire_uploads(db, store, at)
     imports, rows = expire_imports(db, at)
-    return {"uploads_expired": uploads, "imports_expired": imports, "staging_rows_deleted": rows}
+    sessions, attempts = prune_sign_ins(db, at)
+    return {
+        "uploads_expired": uploads,
+        "imports_expired": imports,
+        "staging_rows_deleted": rows,
+        "sessions_deleted": sessions,
+        "login_attempts_deleted": attempts,
+    }

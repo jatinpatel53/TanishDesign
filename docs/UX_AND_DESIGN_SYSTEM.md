@@ -28,7 +28,7 @@ Professional, engineering-oriented, clean white interface. Use a consistent desi
 - Procurement (entitled modules)
 - Reports
 - Organization Settings
-- Platform Admin (JNM only)
+- Platform Admin (Tanish Solar Design only; single designated owner account)
 
 ## Key screens
 1. Login, registration, invitation acceptance and organization switcher.

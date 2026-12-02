@@ -33,8 +33,8 @@ from app.db.models import (
     User,
     Warehouse,
 )
-from app.jnm import service as jnm
 from app.tenancy.context import TenantContext, TenantDep, require_role
+from app.tsd import service as tsd
 
 router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
 
@@ -170,7 +170,7 @@ class ItemPatch(StrictIn):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=3)
     is_active: bool | None = None
-    # JNM's own company only (owner or admin): show the item to granted companies, and its price.
+    # TSD's own company only (owner or admin): show the item to granted companies, and its price.
     shared: bool | None = None
     partner_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=6)
 
@@ -315,9 +315,9 @@ def update_item(item_id: uuid.UUID, body: ItemPatch, tenant: WriterDep, db: DbDe
     if "name" in changed and body.name is None:
         raise AppError(422, "invalid_value", "name cannot be empty")
     if changed & {"shared", "partner_price"}:
-        if not jnm.access(db, tenant.organization_id).is_source:
+        if not tsd.access(db, tenant.organization_id).is_source:
             raise AppError(
-                403, "not_jnm_source", "Only JNM's own company can share stock with other companies"
+                403, "not_tsd_source", "Only TSD's own company can share stock with other companies"
             )
         if tenant.role not in ("owner", "admin"):
             raise AppError(403, "forbidden", "Only an owner or admin can share stock or set prices")

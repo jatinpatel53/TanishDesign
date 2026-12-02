@@ -25,6 +25,7 @@ def test_hosted_env_ok() -> None:
     s = Settings(
         **BASE,
         app_env="dev",
+        platform_owner_email="owner@example.com",
         gcp_project_id="tsdc-dev",
         gcs_emulator_host=None,  # ignore GCS_EMULATOR_HOST from a docker compose environment
         cors_origins=["https://tsdc-web-abc.a.run.app"],
@@ -39,6 +40,7 @@ def test_self_hosted_production() -> None:
     ok = {
         **BASE,
         "app_env": "production",
+        "platform_owner_email": "owner@example.com",
         "gcs_emulator_host": None,
         "storage_backend": "local",
         "cors_origins": [site],
@@ -60,3 +62,16 @@ def test_self_hosted_production() -> None:
 def test_cloud_tasks_requires_queue() -> None:
     with pytest.raises(ValidationError):
         Settings(**BASE, tasks_backend="cloud_tasks")
+
+
+def test_hosted_environment_requires_platform_owner_email() -> None:
+    with pytest.raises(ValidationError, match="PLATFORM_OWNER_EMAIL"):
+        Settings(
+            **BASE,
+            app_env="dev",
+            platform_owner_email=None,
+            gcp_project_id="tsdc-dev",
+            gcs_emulator_host=None,
+            cors_origins=["https://tsdc.example.com"],
+            public_app_url="https://tsdc.example.com",
+        )

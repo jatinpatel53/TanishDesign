@@ -227,11 +227,20 @@ def list_projects(
     return ProjectPageOut(items=items, next_cursor=nxt)
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
-    site, _ = get_site_row(db, tenant, body.site_id)
-    customer = db.scalar(select(Customer).where(Customer.id == site.customer_id))
-    if site.status != "active" or customer is None or customer.status != "active":
+def start_project(
+    db: Session,
+    tenant: TenantContext,
+    site: Site,
+    customer: Customer,
+    *,
+    name: str | None,
+    system_type: str,
+    notes: str | None,
+    assumptions: dict[str, str | None],
+) -> Project:
+    """Number and add a project with its first draft revision. Checks the plan's project limit
+    and audits; the caller commits. Also used when a won lead is converted."""
+    if site.status != "active" or customer.status != "active":
         raise AppError(
             409, "site_archived", "Restore the site and its customer before starting a project"
         )
@@ -248,8 +257,6 @@ def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
         )
         or 0
     ) + 1
-    assumptions = body.assumptions.to_json()
-    name = body.name
     if not name:
         cap = assumptions.get("capacity_kwp")
         name = f"{site.name} {cap} kWp" if cap else site.name
@@ -259,10 +266,10 @@ def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
         customer_id=customer.id,
         site_id=site.id,
         name=name,
-        system_type=body.system_type,
+        system_type=system_type,
         country_code=site.country_code or customer.country_code,
         currency_code="INR" if (site.country_code or "IN") == "IN" else None,
-        notes=body.notes,
+        notes=notes,
         created_by=tenant.user_id,
     )
     _sync_capacity(p, assumptions)
@@ -278,6 +285,27 @@ def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
         )
     )
     _audit(db, tenant, "project.created", p.id, site_id=str(site.id), number=number)
+    return p
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_project(body: ProjectIn, tenant: WriterDep, db: DbDep) -> ProjectOut:
+    site, _ = get_site_row(db, tenant, body.site_id)
+    customer = db.scalar(select(Customer).where(Customer.id == site.customer_id))
+    if customer is None:
+        raise AppError(
+            409, "site_archived", "Restore the site and its customer before starting a project"
+        )
+    p = start_project(
+        db,
+        tenant,
+        site,
+        customer,
+        name=body.name,
+        system_type=body.system_type,
+        notes=body.notes,
+        assumptions=body.assumptions.to_json(),
+    )
     db.commit()
     db.refresh(p)
     return _out(db, tenant, p)
