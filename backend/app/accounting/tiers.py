@@ -46,6 +46,7 @@ FEATURES: dict[str, Tier] = {
     "gst.annual": "advanced",
     "assets": "advanced",
     "tally.export": "advanced",
+    "bank.reconcile": "advanced",
 }
 
 

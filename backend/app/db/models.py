@@ -1553,3 +1553,34 @@ class DepreciationLine(Base):
     date_to: Mapped[date] = mapped_column(Date)
     prev_through: Mapped[date | None] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+
+
+class BankStatementImport(Base):
+    __tablename__ = "bank_statement_imports"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    filename: Mapped[str | None] = mapped_column(Text)
+    added: Mapped[int] = mapped_column(Integer)
+    skipped: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class BankStatementLine(Base):
+    __tablename__ = "bank_statement_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    import_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    txn_date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(Text)
+    reference: Mapped[str | None] = mapped_column(Text)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    fingerprint: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="unmatched")
+    journal_line_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    matched_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _ts()

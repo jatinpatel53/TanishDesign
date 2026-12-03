@@ -177,3 +177,22 @@ clearing (bank), 2450 Subscription revenue received in advance (liability) and 4
   Expenses...). Receivable and payable lines become one ledger per customer or supplier. Invoices, bills, receipts,
   payments and notes become Sales, Purchase, Receipt, Payment, Credit Note and Debit Note vouchers; everything else
   is a Journal. Import with Gateway of Tally > Import > Vouchers.
+
+## Bank reconciliation (9.6b, migration 0031, Advanced)
+
+- **Import** the bank's CSV statement for a bank account (Accounting → Bank reconciliation), up to 2 MB. The header
+  row is found by its column names, after any lines about the account: date (transaction date before value date),
+  narration, cheque or reference number, withdrawal and deposit (or one amount with a Dr/Cr column), and closing
+  balance. Dates like 02/05/26, 02-05-2026, 2026-05-02 and 05-Jun-2026 and amounts like 1,23,456.70, (10.00) or
+  500 Dr are read. Rows without a date (totals, footers) are skipped and reported. Importing an overlapping
+  statement again skips the lines already there.
+- **Matching** is one statement line to one journal line on that bank account for the same amount. After each
+  import, a line is matched automatically when exactly one open entry in the books has that amount within 7 days
+  (or exactly one of those mentions the statement's reference). Otherwise match it by hand, or **post** it to an
+  account (bank charges, interest, a tax payment): the entry is dated the statement date and matched. Customer
+  receipts and supplier payments are recorded on their own screens, then matched. A line that will never be in
+  the books can be ignored.
+- **The reconciliation** on a date: balance in the books, less deposits in the books not yet on the statement,
+  plus payments in the books not yet on the statement (cheques not presented), plus statement lines not yet in the
+  books, gives the balance the statement should show; the difference from the statement's balance is what is left
+  to find. An entry and its reversal that are both unmatched cancel out and are not listed.

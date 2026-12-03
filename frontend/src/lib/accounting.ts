@@ -404,3 +404,47 @@ export type DepreciationRun = {
   reversal_journal_id: string | null;
   lines: { asset_id: string; code: string; name: string; date_from: string; date_to: string; amount: string }[];
 };
+
+export type BankAccountRow = {
+  id: string;
+  code: string;
+  name: string;
+  book_balance: string;
+  statement_lines: number;
+  unmatched: number;
+  last_statement_date: string | null;
+};
+
+export type StatementLine = {
+  id: string;
+  txn_date: string;
+  description: string;
+  reference: string | null;
+  amount: string;
+  balance: string | null;
+  status: "unmatched" | "matched" | "ignored";
+  journal_line_id: string | null;
+  journal_number: string | null;
+};
+
+export type BankReconciliation = {
+  account_id: string;
+  as_of: string;
+  book_balance: string;
+  deposits_not_on_statement: string;
+  payments_not_on_statement: string;
+  statement_not_in_books: string;
+  expected_statement_balance: string;
+  statement_balance: string | null;
+  difference: string | null;
+  statement_lines: StatementLine[];
+  book_lines: {
+    journal_line_id: string;
+    entry_id: string;
+    number: string;
+    entry_date: string;
+    narration: string | null;
+    description: string | null;
+    amount: string;
+  }[];
+};
