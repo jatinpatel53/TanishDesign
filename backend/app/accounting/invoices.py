@@ -122,6 +122,7 @@ class InvoiceOut(BaseModel):
     round_off: Decimal
     total: Decimal
     paid: Decimal
+    credited: Decimal
     balance: Decimal
     payment_status: str  # draft, unpaid, part_paid, paid, overdue, cancelled
     notes: str | None
@@ -145,12 +146,15 @@ def payment_status(inv: SalesInvoice, paid: Decimal, today: date | None = None) 
 
 
 def invoice_out(db: Session, inv: SalesInvoice, *, with_lines: bool) -> InvoiceOut:
-    paid = posting.allocated(db, invoice_id=inv.id) if inv.status == "issued" else Decimal(0)
+    live = inv.status == "issued"
+    paid = posting.received(db, invoice_id=inv.id) if live else Decimal(0)
+    credit = posting.credited(db, invoice_id=inv.id) if live else Decimal(0)
     out = InvoiceOut(
         **{f: getattr(inv, f) for f in InvoiceOut.model_fields if hasattr(inv, f)},
         paid=paid,
-        balance=inv.total - paid if inv.status == "issued" else Decimal(0),
-        payment_status=payment_status(inv, paid),
+        credited=credit,
+        balance=inv.total - paid - credit if live else Decimal(0),
+        payment_status=payment_status(inv, paid + credit),
     )
     if with_lines:
         out.lines = [LineOut.model_validate(ln, from_attributes=True) for ln in _lines(db, inv.id)]
@@ -483,9 +487,13 @@ def cancel_invoice(
     inv = _invoice(db, org, invoice_id, lock=True)
     if inv.status != "issued":
         raise AppError(409, "invoice_not_issued", "Only an issued invoice can be cancelled")
-    if posting.allocated(db, invoice_id=inv.id) > 0:
+    if posting.received(db, invoice_id=inv.id) > 0:
         raise AppError(
             409, "invoice_has_receipts", "Cancel the receipts against this invoice first"
+        )
+    if posting.has_notes(db, invoice_id=inv.id):
+        raise AppError(
+            409, "invoice_has_notes", "Cancel the credit notes against this invoice first"
         )
     assert inv.journal_entry_id is not None  # noqa: S101 - issued invoices are posted
     rev = posting.reverse_document(

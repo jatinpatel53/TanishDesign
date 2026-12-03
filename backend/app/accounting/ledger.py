@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -251,15 +251,30 @@ class BalanceRow:
 
 
 def balances(
-    db: Session, org_id: uuid.UUID, *, as_of: date, since: date | None = None
+    db: Session,
+    org_id: uuid.UUID,
+    *,
+    as_of: date,
+    since: date | None = None,
+    exclude_closing: bool = False,
 ) -> list[BalanceRow]:
-    """Debit and credit totals per account for entries dated in [since, as_of]."""
+    """Debit and credit totals per account for entries dated in [since, as_of].
+    `exclude_closing` leaves out year-end closing entries and their reversals, so a profit and
+    loss statement shows the year's trading rather than zero."""
     conds = [
         JournalEntry.organization_id == org_id,
         JournalEntry.entry_date <= as_of,
     ]
     if since is not None:
         conds.append(JournalEntry.entry_date >= since)
+    if exclude_closing:
+        closing = select(JournalEntry.id).where(
+            JournalEntry.organization_id == org_id, JournalEntry.source_type == "year_close"
+        )
+        conds.append(JournalEntry.source_type != "year_close")
+        conds.append(
+            or_(JournalEntry.reverses_id.is_(None), JournalEntry.reverses_id.not_in(closing))
+        )
     totals = {
         r.account_id: (Decimal(r.dr), Decimal(r.cr))
         for r in db.execute(

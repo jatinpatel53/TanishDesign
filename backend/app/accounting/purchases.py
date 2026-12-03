@@ -152,6 +152,7 @@ class BillOut(BaseModel):
     round_off: Decimal
     total: Decimal
     paid: Decimal
+    credited: Decimal
     balance: Decimal
     notes: str | None
     journal_entry_id: uuid.UUID
@@ -162,11 +163,14 @@ class BillOut(BaseModel):
 
 
 def bill_out(db: Session, b: SupplierBill, *, with_lines: bool) -> BillOut:
-    paid = posting.allocated(db, bill_id=b.id) if b.status == "posted" else Decimal(0)
+    live = b.status == "posted"
+    paid = posting.received(db, bill_id=b.id) if live else Decimal(0)
+    credit = posting.credited(db, bill_id=b.id) if live else Decimal(0)
     out = BillOut(
         **{f: getattr(b, f) for f in BillOut.model_fields if hasattr(b, f)},
         paid=paid,
-        balance=b.total - paid if b.status == "posted" else Decimal(0),
+        credited=credit,
+        balance=b.total - paid - credit if live else Decimal(0),
     )
     if with_lines:
         out.lines = [
@@ -396,8 +400,10 @@ def cancel_bill(bill_id: uuid.UUID, body: CancelIn, tenant: BookDep, db: DbDep) 
     b = _bill(db, org, bill_id, lock=True)
     if b.status != "posted":
         raise AppError(409, "bill_cancelled", "This bill is already cancelled")
-    if posting.allocated(db, bill_id=b.id) > 0:
+    if posting.received(db, bill_id=b.id) > 0:
         raise AppError(409, "bill_has_payments", "Cancel the payments against this bill first")
+    if posting.has_notes(db, bill_id=b.id):
+        raise AppError(409, "bill_has_notes", "Cancel the debit notes against this bill first")
     rev = posting.reverse_document(
         db, org, b.journal_entry_id, body.cancel_date or date.today(), tenant.user_id,
         f"bill {b.number}",

@@ -23,6 +23,8 @@ from app.api.errors import AppError
 from app.auth.deps import DbDep
 from app.db.models import (
     Account,
+    AdjustmentNote,
+    AdjustmentNoteLine,
     Customer,
     Expense,
     JournalEntry,
@@ -124,6 +126,23 @@ def _balances(db: Session, org: uuid.UUID, as_of: date, direction: str) -> list[
     ):
         if pid is not None:
             settled_by_party[pid] = Decimal(amt)
+    # Credit notes (customers) and debit notes (suppliers) settle like a payment: the applied
+    # part against their document, the rest on account.
+    party_of = {d.id: getattr(d, party_col.key) for d in docs}
+    note_doc = AdjustmentNote.invoice_id if direction == "in" else AdjustmentNote.bill_id
+    for doc_id, n_total, n_applied in db.execute(
+        select(note_doc, func.sum(AdjustmentNote.total), func.sum(AdjustmentNote.applied))
+        .where(
+            AdjustmentNote.organization_id == org,
+            AdjustmentNote.status == "posted",
+            AdjustmentNote.note_date <= as_of,
+            note_doc.is_not(None),
+        )
+        .group_by(note_doc)
+    ):
+        if doc_id is not None and doc_id in party_of:
+            paid_on[doc_id] = paid_on.get(doc_id, ZERO) + Decimal(n_applied)
+            settled_by_party[party_of[doc_id]] += Decimal(n_total)
     per: dict[uuid.UUID, dict[str, Any]] = {}
     for d in docs:
         pid = getattr(d, party_col.key)
@@ -227,7 +246,8 @@ def customer_statement(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> PartyStatement:
-    """Statement of account: invoices (debit) and receipts (credit) with a running balance."""
+    """Statement of account: invoices (debit), receipts and credit notes (credit) with a running
+    balance."""
     org = tenant.organization_id
     tiers.require(db, org, "reports.basic")
     c = db.scalars(
@@ -255,6 +275,17 @@ def customer_statement(
         )
     ):
         events.append((s.settle_date, "receipt", s.number, s.reference, ZERO, s.amount))
+    for n in db.scalars(
+        select(AdjustmentNote)
+        .join(SalesInvoice, SalesInvoice.id == AdjustmentNote.invoice_id)
+        .where(
+            AdjustmentNote.organization_id == org,
+            SalesInvoice.customer_id == c.id,
+            AdjustmentNote.status == "posted",
+            AdjustmentNote.note_date <= end,
+        )
+    ):
+        events.append((n.note_date, "credit_note", n.number, None, ZERO, n.total))
     events.sort(key=lambda e: (e[0], e[1] != "invoice", e[2]))
     opening = sum((dr - cr for d, _, _, _, dr, cr in events if d < start), ZERO)
     bal = opening
@@ -498,12 +529,14 @@ class GstSummary(BaseModel):
 def gst_summary(
     tenant: BookDep, db: DbDep, date_from: date | None = None, date_to: date | None = None
 ) -> GstSummary:
-    """Output tax on issued invoices and input credit claimed on bills and expenses in the
-    period. A check before filing; the returns themselves come with the GST engine."""
+    """Output tax on issued invoices less credit notes, and input credit claimed on bills and
+    expenses less debit notes, in the period. A check before filing; the returns themselves come
+    with the GST engine."""
     org = tenant.organization_id
     tiers.require(db, org, "reports.basic")
     start, end = _range(db, org, date_from, date_to)
     out = GstHead()
+    notes_input = GstHead()
     by_rate = []
     for rate, taxable, c, s, i in db.execute(
         select(
@@ -526,7 +559,45 @@ def gst_summary(
         out.cgst += c
         out.sgst += s
         out.igst += i
+    for kind, rate, taxable, c, s, i in db.execute(
+        select(
+            AdjustmentNote.kind,
+            AdjustmentNoteLine.gst_rate,
+            func.sum(AdjustmentNoteLine.taxable_value),
+            func.sum(AdjustmentNoteLine.cgst),
+            func.sum(AdjustmentNoteLine.sgst),
+            func.sum(AdjustmentNoteLine.igst),
+        )  # fmt: skip
+        .join(AdjustmentNote, AdjustmentNote.id == AdjustmentNoteLine.note_id)
+        .where(
+            AdjustmentNote.organization_id == org,
+            AdjustmentNote.status == "posted",
+            AdjustmentNote.gst_adjusted,
+            AdjustmentNote.note_date.between(start, end),
+        )
+        .group_by(AdjustmentNote.kind, AdjustmentNoteLine.gst_rate)
+    ):
+        if kind == "credit":  # less output tax on sales
+            row = next((r for r in by_rate if r.rate == rate), None)
+            if row is None:
+                row = GstRateRow(rate=rate, taxable=ZERO, cgst=ZERO, sgst=ZERO, igst=ZERO)
+                by_rate.append(row)
+            row.taxable -= taxable
+            row.cgst -= c
+            row.sgst -= s
+            row.igst -= i
+            out.cgst -= c
+            out.sgst -= s
+            out.igst -= i
+        else:  # debit notes reverse input credit
+            notes_input.cgst -= c
+            notes_input.sgst -= s
+            notes_input.igst -= i
+    by_rate.sort(key=lambda r: r.rate)
     inp = GstHead()
+    inp.cgst += notes_input.cgst
+    inp.sgst += notes_input.sgst
+    inp.igst += notes_input.igst
     for c, s, i in db.execute(
         select(
             func.coalesce(func.sum(SupplierBillLine.cgst), 0),

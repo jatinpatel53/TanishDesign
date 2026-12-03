@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import NoteForm, { NotesTable, cancelNote } from "@/components/accounting/NoteForm";
 import Icon from "@/components/ui/Icon";
-import { type Account, type Bill, type Expense, GST_RATES, moneyAlways, today } from "@/lib/accounting";
+import { type Account, type AdjustmentNote, type Bill, type Expense, GST_RATES, moneyAlways, today } from "@/lib/accounting";
 import { apiPost, describeError } from "@/lib/client";
 
 type Option = { id: string; name: string };
@@ -231,6 +232,8 @@ export default function PurchasesBoard({
   costAccounts,
   moneyAccounts,
   gstFree,
+  notes,
+  canNotes,
 }: {
   bills: Bill[];
   expenses: Expense[];
@@ -238,9 +241,12 @@ export default function PurchasesBoard({
   costAccounts: Account[];
   moneyAccounts: Account[];
   gstFree: boolean;
+  notes: AdjustmentNote[];
+  canNotes: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<"bill" | "expense" | null>(null);
+  const [noteFor, setNoteFor] = useState<Bill | null>(null);
   const [error, setError] = useState<string | null>(null);
   const name = (id: string) => costAccounts.find((a) => a.id === id)?.name ?? "";
   async function cancel(path: string, label: string) {
@@ -254,7 +260,21 @@ export default function PurchasesBoard({
     <div className="space-y-6">
       {open === "bill" && <NewBill suppliers={suppliers} accounts={costAccounts} gstFree={gstFree} onClose={() => setOpen(null)} />}
       {open === "expense" && <NewExpense accounts={costAccounts} moneyAccounts={moneyAccounts} onClose={() => setOpen(null)} />}
-      {!open && (
+      {noteFor && (
+        <NoteForm
+          kind="debit"
+          documentId={noteFor.id}
+          documentNumber={`${noteFor.number} (${noteFor.supplier_invoice_number})`}
+          withGst
+          intra={Number(noteFor.igst) === 0}
+          onClose={() => setNoteFor(null)}
+          onDone={() => {
+            setNoteFor(null);
+            router.refresh();
+          }}
+        />
+      )}
+      {!open && !noteFor && (
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="btn btn-secondary" onClick={() => setOpen("expense")} disabled={!moneyAccounts.length}>
             <Icon name="plus" className="h-4 w-4" /> Record an expense
@@ -294,6 +314,9 @@ export default function PurchasesBoard({
                   <td className="text-right tabular-nums">{moneyAlways(b.total)}</td>
                   <td className="text-right tabular-nums">{b.status === "posted" ? moneyAlways(b.balance) : ""}</td>
                   <td className="text-right">
+                    {b.status === "posted" && canNotes && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOpen(null); setNoteFor(b); }}>Debit note</button>
+                    )}
                     {b.status === "posted" && (
                       <button type="button" className="btn btn-ghost btn-sm text-red-700" onClick={() => cancel(`/accounting/bills/${b.id}`, b.number)}>Cancel</button>
                     )}
@@ -304,6 +327,19 @@ export default function PurchasesBoard({
           </table>
         </div>
       </section>
+      {notes.length > 0 && (
+        <section aria-label="Debit notes">
+          <h2 className="section-title mb-2">Debit notes</h2>
+          <NotesTable
+            notes={notes}
+            onCancel={async (n) => {
+              const err = await cancelNote(n);
+              if (err) setError(err);
+              else router.refresh();
+            }}
+          />
+        </section>
+      )}
       <section aria-label="Expenses">
         <h2 className="section-title mb-2">Expenses</h2>
         <div className="card overflow-x-auto">

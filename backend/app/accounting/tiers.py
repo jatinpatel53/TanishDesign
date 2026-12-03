@@ -37,6 +37,9 @@ FEATURES: dict[str, Tier] = {
     "period.lock": "advanced",
     "reports.trial_balance": "advanced",
     "reports.ledger": "advanced",
+    "notes": "advanced",
+    "reports.financial": "advanced",
+    "year.close": "advanced",
 }
 
 

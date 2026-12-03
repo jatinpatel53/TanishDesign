@@ -162,6 +162,10 @@ ACTIONS: frozenset[str] = frozenset(
         "accounting.receipt_recorded",
         "accounting.payment_recorded",
         "accounting.settlement_cancelled",
+        "accounting.note_recorded",
+        "accounting.note_cancelled",
+        "accounting.year_closed",
+        "accounting.year_reopened",
     }
 )
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import ChartEditor from "@/components/accounting/ChartEditor";
 import EmptyState from "@/components/ui/EmptyState";
 import Icon from "@/components/ui/Icon";
 import {
@@ -532,7 +533,9 @@ export default function AccountingBoard({ status, settings, accounts, journals }
         </>
       )}
 
-      {tab === "accounts" && (
+      {tab === "accounts" && can["accounts.manage"] && <ChartEditor accounts={accounts} onDone={report} />}
+
+      {tab === "accounts" && !can["accounts.manage"] && (
         <>
           <div className="card card-body">
             <BankCashForm onDone={(err) => report(err ? null : "Account added.", err)} />

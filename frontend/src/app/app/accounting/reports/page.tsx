@@ -1,15 +1,29 @@
 import Link from "next/link";
 
 import AccountingTabs from "@/components/accounting/AccountingTabs";
+import YearClosePanel from "@/components/accounting/YearClosePanel";
 import PageHeader from "@/components/ui/PageHeader";
 import { serverGet } from "@/lib/api";
-import { type Account, type GstSummary, type LedgerView, type PartyBalance, type ProjectProfit, moneyAlways } from "@/lib/accounting";
+import {
+  type Account,
+  type BalanceSheet,
+  type CashFlow,
+  type GstSummary,
+  type Journal,
+  type LedgerView,
+  type PartyBalance,
+  type ProfitAndLoss,
+  type ProjectProfit,
+  type StatementGroup,
+  type YearCloseStatus,
+  moneyAlways,
+} from "@/lib/accounting";
 import { requireBooks } from "@/lib/accounting-server";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Accounting reports" };
 
-type Search = { tab?: string; account?: string; customer?: string; date_from?: string; date_to?: string };
+type Search = { tab?: string; account?: string; customer?: string; date_from?: string; date_to?: string; as_of?: string };
 type Statement = {
   name: string;
   date_from: string;
@@ -26,6 +40,13 @@ const TABS: [string, string][] = [
   ["gst", "GST summary"],
   ["profit", "Project profit"],
   ["registers", "Registers"],
+];
+const ADVANCED: [string, string][] = [
+  ["pl", "Profit and loss"],
+  ["bs", "Balance sheet"],
+  ["cf", "Cash flow"],
+  ["day", "Day book"],
+  ["year", "Year-end close"],
 ];
 const AGE: [keyof PartyBalance["ageing"], string][] = [
   ["current", "Not due"],
@@ -119,6 +140,32 @@ function Balances({ rows, kind }: { rows: PartyBalance[]; kind: "customers" | "s
   );
 }
 
+function DayEntry({ j }: { j: Journal }) {
+  return (
+    <>
+      <tr className="bg-slate-50">
+        <td className="whitespace-nowrap">{j.entry_date}</td>
+        <td className="font-mono text-sm">{j.number}</td>
+        <td colSpan={3} className="text-slate-600">
+          {j.narration}
+        </td>
+      </tr>
+      {(j.lines ?? []).map((ln, i) => (
+        <tr key={`${j.id}-${i}`}>
+          <td />
+          <td />
+          <td className={Number(ln.credit) ? "pl-8" : ""}>
+            <span className="mr-2 font-mono text-xs">{ln.account_code}</span>
+            {ln.account_name}
+          </td>
+          <td className="text-right tabular-nums">{Number(ln.debit) ? m(ln.debit) : ""}</td>
+          <td className="text-right tabular-nums">{Number(ln.credit) ? m(ln.credit) : ""}</td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 function Running({ opening, closing, rows }: { opening: string; closing: string; rows: { key: string; on: string; number: string; text: string; debit: string; credit: string; balance: string }[] }) {
   return (
     <div className="card overflow-x-auto">
@@ -162,8 +209,87 @@ function Running({ opening, closing, rows }: { opening: string; closing: string;
   );
 }
 
+function Groups({ title, groups, total }: { title: string; groups: StatementGroup[]; total: string }) {
+  return (
+    <div className="card overflow-x-auto">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{title}</th>
+            <th className="text-right">₹</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.length === 0 && (
+            <tr>
+              <td colSpan={2} className="text-slate-500">
+                Nothing posted.
+              </td>
+            </tr>
+          )}
+          {groups.map((g) => (
+            <GroupRows key={g.name} g={g} />
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td className="font-semibold">Total {title.toLowerCase()}</td>
+            <td className="text-right font-semibold tabular-nums">{m(total)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function GroupRows({ g }: { g: StatementGroup }) {
+  return (
+    <>
+      <tr className="bg-slate-50">
+        <td className="font-medium text-slate-900">{g.name}</td>
+        <td className="text-right font-medium tabular-nums">{m(g.amount)}</td>
+      </tr>
+      {g.accounts.map((a) => (
+        <tr key={`${g.name}-${a.code}-${a.name}`}>
+          <td className="pl-8 text-slate-600">
+            {a.code && <span className="mr-2 font-mono text-xs">{a.code}</span>}
+            {a.name}
+          </td>
+          <td className="text-right tabular-nums text-slate-600">{m(a.amount)}</td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function Flows({ title, rows, net }: { title: string; rows: CashFlow["operating"]; net: string }) {
+  return (
+    <>
+      <tr className="bg-slate-50">
+        <td colSpan={3} className="font-medium text-slate-900">
+          {title}
+        </td>
+      </tr>
+      {rows.map((r) => (
+        <tr key={`${title}-${r.group}`}>
+          <td className="pl-8 text-slate-600">{r.group}</td>
+          <td className="text-right tabular-nums">{Number(r.inflow) ? m(r.inflow) : ""}</td>
+          <td className="text-right tabular-nums">{Number(r.outflow) ? m(r.outflow) : ""}</td>
+        </tr>
+      ))}
+      <tr>
+        <td className="pl-8 font-medium">Net cash from {title.toLowerCase()}</td>
+        <td colSpan={2} className="text-right font-medium tabular-nums">
+          {m(net)}
+        </td>
+      </tr>
+    </>
+  );
+}
+
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireBooks("/app/accounting/reports");
+  const { status, role } = await requireBooks("/app/accounting/reports");
+  const advanced = !!status.features["reports.financial"];
   const sp = await searchParams;
   const tab = sp.tab ?? "customers";
   const range = new URLSearchParams();
@@ -172,7 +298,137 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const q = range.toString();
 
   let body: React.ReactNode = null;
-  if (tab === "customers" || tab === "suppliers") {
+  if (ADVANCED.some(([k]) => k === tab) && !advanced) {
+    body = (
+      <div className="card card-body text-sm">
+        Financial statements, the day book and year-end close come with Advanced accounting.{" "}
+        <Link href="/app/billing" className="link">
+          See plans
+        </Link>
+      </div>
+    );
+  } else if (tab === "pl") {
+    const pl = await serverGet<ProfitAndLoss>(`/accounting/reports/profit-and-loss${q ? `?${q}` : ""}`);
+    body = (
+      <>
+        <Range sp={sp} />
+        {pl && (
+          <div className="space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Groups title="Income" groups={pl.income} total={pl.total_income} />
+              <Groups title="Expenses" groups={pl.expenses} total={pl.total_expenses} />
+            </div>
+            <div className="card card-body flex items-center justify-between">
+              <span className="font-semibold">{Number(pl.profit) >= 0 ? "Profit" : "Loss"} for {pl.date_from} to {pl.date_to}</span>
+              <span className={`text-xl font-semibold tabular-nums ${Number(pl.profit) < 0 ? "text-red-700" : ""}`}>₹ {m(pl.profit)}</span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  } else if (tab === "bs") {
+    const bs = await serverGet<BalanceSheet>(`/accounting/reports/balance-sheet${sp.as_of ? `?as_of=${sp.as_of}` : ""}`);
+    body = (
+      <>
+        <form method="get" className="mb-4 flex flex-wrap items-end gap-3 text-sm">
+          <input type="hidden" name="tab" value="bs" />
+          <label className="field">
+            <span className="label">As of</span>
+            <input className="input" type="date" name="as_of" defaultValue={sp.as_of} />
+          </label>
+          <button type="submit" className="btn btn-secondary">
+            Show
+          </button>
+        </form>
+        {bs && (
+          <div className="space-y-4">
+            {!bs.balanced && <p className="alert-error">The balance sheet does not balance. Please contact support.</p>}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Groups title="Assets" groups={bs.assets} total={bs.total_assets} />
+              <div className="space-y-4">
+                <Groups title="Equity" groups={bs.equity} total={bs.total_equity} />
+                <Groups title="Liabilities" groups={bs.liabilities} total={bs.total_liabilities} />
+              </div>
+            </div>
+            <p className="hint">As of {bs.as_of}. Equity and liabilities total ₹ {m(Number(bs.total_equity) + Number(bs.total_liabilities))}.</p>
+          </div>
+        )}
+      </>
+    );
+  } else if (tab === "cf") {
+    const cf = await serverGet<CashFlow>(`/accounting/reports/cash-flow${q ? `?${q}` : ""}`);
+    body = (
+      <>
+        <Range sp={sp} />
+        {cf && (
+          <div className="card overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{cf.date_from} to {cf.date_to}</th>
+                  <th className="text-right">In</th>
+                  <th className="text-right">Out</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="font-medium">Cash and bank at the start</td>
+                  <td colSpan={2} className="text-right tabular-nums">
+                    {m(cf.opening)}
+                  </td>
+                </tr>
+                <Flows title="Operating activities" rows={cf.operating} net={cf.net_operating} />
+                <Flows title="Investing activities" rows={cf.investing} net={cf.net_investing} />
+                <Flows title="Financing activities" rows={cf.financing} net={cf.net_financing} />
+                <tr>
+                  <td className="font-semibold">Cash and bank at the end</td>
+                  <td colSpan={2} className="text-right font-semibold tabular-nums">
+                    {m(cf.closing)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </>
+    );
+  } else if (tab === "day") {
+    const day = sp.date_from ?? new Date().toISOString().slice(0, 10);
+    const rows = (await serverGet<Journal[]>(`/accounting/reports/day-book?date_from=${day}&date_to=${sp.date_to ?? day}&limit=200`)) ?? [];
+    body = (
+      <>
+        <Range sp={{ ...sp, date_from: day }} />
+        <div className="card overflow-x-auto">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Number</th>
+                <th>Account</th>
+                <th className="text-right">Debit</th>
+                <th className="text-right">Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="text-slate-500">
+                    Nothing posted on these days.
+                  </td>
+                </tr>
+              )}
+              {rows.map((j) => (
+                <DayEntry key={j.id} j={j} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    );
+  } else if (tab === "year") {
+    const ys = await serverGet<YearCloseStatus>("/accounting/year-close");
+    body = ys ? <YearClosePanel status={ys} isOwner={role === "owner"} /> : null;
+  } else if (tab === "customers" || tab === "suppliers") {
     const rows = await serverGet<PartyBalance[]>(`/accounting/${tab}/balances`);
     body = <Balances rows={rows ?? []} kind={tab} />;
   } else if (tab === "statement" && sp.customer) {
@@ -340,7 +596,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Reports" description="Who owes what, money in and out, GST and profit by project." />
       <AccountingTabs />
       <nav aria-label="Reports" className="mb-4 flex flex-wrap gap-1 text-sm">
-        {TABS.map(([k, l]) => (
+        {[...TABS, ...(advanced ? ADVANCED : [])].map(([k, l]) => (
           <Link key={k} href={`/app/accounting/reports?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`rounded-lg border px-3 py-1.5 ${tab === k ? "border-brand bg-brand-soft text-brand-dark" : "border-slate-300 text-slate-600"}`}>
             {l}
           </Link>

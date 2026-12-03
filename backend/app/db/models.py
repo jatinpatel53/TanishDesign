@@ -1355,3 +1355,65 @@ class SettlementAllocation(Base):
     bill_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     created_at: Mapped[datetime] = _ts()
+
+
+class AdjustmentNote(Base):
+    """Credit note to a customer (kind 'credit', against an invoice) or debit note to a
+    supplier (kind 'debit', against a bill). Posted when recorded; cancelled by reversal."""
+
+    __tablename__ = "adjustment_notes"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    number: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="posted")
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    bill_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    party_name: Mapped[str] = mapped_column(Text)
+    note_date: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(Text)
+    supply_type: Mapped[str] = mapped_column(Text)
+    gst_adjusted: Mapped[bool] = mapped_column(Boolean)
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    cgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    sgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    igst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    applied: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    journal_entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    cancel_journal_entry_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class AdjustmentNoteLine(Base):
+    __tablename__ = "adjustment_note_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    note_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    line_no: Mapped[int] = mapped_column(Integer)
+    description: Mapped[str] = mapped_column(Text)
+    hsn_sac: Mapped[str | None] = mapped_column(Text)
+    taxable_value: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    gst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    cgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    sgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    igst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+
+
+class FiscalYearClose(Base):
+    __tablename__ = "fiscal_year_closes"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    fiscal_year: Mapped[str] = mapped_column(Text, primary_key=True)
+    period_end: Mapped[date] = mapped_column(Date)
+    journal_entry_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    profit: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()

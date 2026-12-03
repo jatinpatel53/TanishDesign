@@ -133,6 +133,7 @@ export type Invoice = {
   round_off: string;
   total: string;
   paid: string;
+  credited: string;
   balance: string;
   payment_status: PaymentStatus;
   notes: string | null;
@@ -157,6 +158,7 @@ export type Bill = {
   igst: string;
   total: string;
   paid: string;
+  credited: string;
   balance: string;
 };
 
@@ -244,3 +246,76 @@ export const MODES: [string, string][] = [
 ];
 
 export const today = () => new Date().toISOString().slice(0, 10);
+
+export type NoteReason = "return" | "discount" | "price_change" | "deficiency" | "other";
+
+export const NOTE_REASONS: [NoteReason, string][] = [
+  ["return", "Goods returned"],
+  ["discount", "Discount after sale"],
+  ["price_change", "Price correction"],
+  ["deficiency", "Short or faulty supply"],
+  ["other", "Other"],
+];
+
+export type AdjustmentNote = {
+  id: string;
+  number: string;
+  kind: "credit" | "debit";
+  status: "posted" | "cancelled";
+  invoice_id: string | null;
+  bill_id: string | null;
+  document_number: string;
+  party_name: string;
+  note_date: string;
+  reason: NoteReason;
+  gst_adjusted: boolean;
+  subtotal: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  total: string;
+  applied: string;
+  cancel_reason: string | null;
+};
+
+export type StatementGroup = { name: string; amount: string; accounts: { account_id: string | null; code: string; name: string; amount: string }[] };
+
+export type ProfitAndLoss = {
+  date_from: string;
+  date_to: string;
+  income: StatementGroup[];
+  expenses: StatementGroup[];
+  total_income: string;
+  total_expenses: string;
+  profit: string;
+};
+
+export type BalanceSheet = {
+  as_of: string;
+  assets: StatementGroup[];
+  liabilities: StatementGroup[];
+  equity: StatementGroup[];
+  total_assets: string;
+  total_liabilities: string;
+  total_equity: string;
+  unclosed_profit: string;
+  balanced: boolean;
+};
+
+export type FlowLine = { group: string; inflow: string; outflow: string };
+
+export type CashFlow = {
+  date_from: string;
+  date_to: string;
+  opening: string;
+  operating: FlowLine[];
+  investing: FlowLine[];
+  financing: FlowLine[];
+  net_operating: string;
+  net_investing: string;
+  net_financing: string;
+  closing: string;
+};
+
+export type YearClose = { fiscal_year: string; period_end: string; journal_entry_id: string | null; journal_number: string | null; profit: string; created_at: string };
+export type YearCloseStatus = { closed: YearClose[]; next_to_close: string | null; lock_date: string | null };

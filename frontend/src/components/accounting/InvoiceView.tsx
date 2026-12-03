@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { StatusBadge } from "@/components/accounting/InvoicesBoard";
+import NoteForm, { NotesTable, cancelNote } from "@/components/accounting/NoteForm";
 import Icon from "@/components/ui/Icon";
-import { type Account, GST_STATES, type Invoice, MODES, type Settlement, moneyAlways, today } from "@/lib/accounting";
+import { type Account, type AdjustmentNote, GST_STATES, type Invoice, MODES, type Settlement, moneyAlways, today } from "@/lib/accounting";
 import { apiCall, apiPost, describeError } from "@/lib/client";
 
 const stateName = (code: string) => GST_STATES.find(([c]) => c === code)?.[1] ?? code;
@@ -86,12 +87,24 @@ function ReceiptForm({ inv, accounts, onDone }: { inv: Invoice; accounts: Accoun
   );
 }
 
-export default function InvoiceView({ initial, moneyAccounts, receipts }: { initial: Invoice; moneyAccounts: Account[]; receipts: Settlement[] }) {
+export default function InvoiceView({
+  initial,
+  moneyAccounts,
+  receipts,
+  notes,
+  canNotes,
+}: {
+  initial: Invoice;
+  moneyAccounts: Account[];
+  receipts: Settlement[];
+  notes: AdjustmentNote[];
+  canNotes: boolean;
+}) {
   const router = useRouter();
   const [inv, setInv] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"none" | "receipt" | "cancel">("none");
+  const [panel, setPanel] = useState<"none" | "receipt" | "cancel" | "note">("none");
   const [reason, setReason] = useState("");
 
   async function act(path: string, body?: unknown) {
@@ -136,6 +149,11 @@ export default function InvoiceView({ initial, moneyAccounts, receipts }: { init
             <button type="button" className="btn btn-ghost text-red-700" disabled={busy} onClick={() => setPanel("cancel")}>
               Cancel invoice
             </button>
+            {canNotes && (
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setPanel("note")}>
+                Credit note
+              </button>
+            )}
             {Number(inv.balance) > 0 && (
               <button type="button" className="btn btn-primary" disabled={busy || !moneyAccounts.length} onClick={() => setPanel("receipt")}>
                 Record receipt
@@ -147,6 +165,20 @@ export default function InvoiceView({ initial, moneyAccounts, receipts }: { init
       {inv.status === "draft" && <p className="hint">Issuing gives the invoice its number and posts it to the books. After that it can only be cancelled, not edited.</p>}
       {error && <p className="alert-error">{error}</p>}
       {panel === "receipt" && <ReceiptForm inv={inv} accounts={moneyAccounts} onDone={() => { setPanel("none"); router.refresh(); }} />}
+      {panel === "note" && (
+        <NoteForm
+          kind="credit"
+          documentId={inv.id}
+          documentNumber={inv.number ?? ""}
+          withGst={inv.kind === "tax_invoice"}
+          intra={inv.supply_type === "intra"}
+          onClose={() => setPanel("none")}
+          onDone={() => {
+            setPanel("none");
+            router.refresh();
+          }}
+        />
+      )}
       {panel === "cancel" && (
         <form
           className="card card-body space-y-3"
@@ -198,6 +230,7 @@ export default function InvoiceView({ initial, moneyAccounts, receipts }: { init
             {inv.status === "issued" && (
               <>
                 <div className="flex justify-between"><dt>Received</dt><dd>{moneyAlways(inv.paid)}</dd></div>
+                {Number(inv.credited) > 0 && <div className="flex justify-between"><dt>Credit notes</dt><dd>{moneyAlways(inv.credited)}</dd></div>}
                 <div className="flex justify-between font-semibold"><dt>Balance</dt><dd>{moneyAlways(inv.balance)}</dd></div>
               </>
             )}
@@ -236,6 +269,19 @@ export default function InvoiceView({ initial, moneyAccounts, receipts }: { init
           </tbody>
         </table>
       </div>
+      {notes.length > 0 && (
+        <section aria-label="Credit notes" className="space-y-2">
+          <h2 className="section-title">Credit notes</h2>
+          <NotesTable
+            notes={notes}
+            onCancel={async (n) => {
+              const err = await cancelNote(n);
+              if (err) setError(err);
+              else router.refresh();
+            }}
+          />
+        </section>
+      )}
       {receipts.length > 0 && (
         <section className="card overflow-x-auto" aria-label="Receipts">
           <h2 className="section-title px-4 pt-4">Receipts</h2>

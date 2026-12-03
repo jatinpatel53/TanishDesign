@@ -7,7 +7,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.accounting.financials import router as financials_router
 from app.accounting.invoices import router as invoices_router
+from app.accounting.notes import router as notes_router
 from app.accounting.purchases import router as purchases_router
 from app.accounting.reports import router as acc_reports_router
 from app.accounting.router import router as accounting_router
@@ -93,6 +95,8 @@ def create_app() -> FastAPI:
     app.include_router(purchases_router)
     app.include_router(settlements_router)
     app.include_router(acc_reports_router)
+    app.include_router(notes_router)
+    app.include_router(financials_router)
     app.include_router(auth_router)
     app.include_router(tenancy_router)
     app.include_router(audit_router)

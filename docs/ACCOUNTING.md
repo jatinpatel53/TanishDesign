@@ -68,6 +68,23 @@ the plan includes it, so screens can hide what is missing.
 Screens: Accounting → Overview, Invoices, Receipts & payments, Bills & expenses, Reports, Books; and "Invoice the
 customer" on a released BOM.
 
+## Advanced books (9.3, migration 0026)
+
+- **Credit notes** (to a customer, against an issued invoice) and **debit notes** (to a supplier, against a
+  posted bill), numbered `CN/<FY>/<n>` and `DN/<FY>/<n>`. A credit note reverses income and output GST; a debit
+  note reverses cost and, when the bill's input credit was claimed, input GST. The part that fits in the
+  document's unpaid balance is set against it; the rest stays on the party's account. Postgres refuses notes
+  that total more than the document, and receipts plus credits above it. Invoices and bills with live notes
+  cannot be cancelled. Notes feed balances, statements and the GST summary.
+- **Profit and loss** by Schedule III group for any period; **balance sheet** at any date, with income and
+  expense not yet closed shown as "Profit not yet closed"; **cash flow** (direct method, classed by the other
+  side of each bank or cash entry: equity and borrowings are financing, fixed assets investing, the rest
+  operating); **day book** with every line.
+- **Year-end close**: one `YC` entry on 31 March moves income and expense balances to retained earnings and locks
+  the books to that date. Years close in order. The owner can reopen the latest closed year, which reverses the
+  closing entry and moves the lock date back a day. P&L leaves closing entries and their reversals out.
+- **Chart of accounts editor**: add accounts of any type, rename, regroup, deactivate (not app-used accounts).
+
 ## Roles
 
 Owners and admins keep the books. Any member can read `/status`. The fixed role list has no accountant role; adding

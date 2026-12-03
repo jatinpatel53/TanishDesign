@@ -5,6 +5,8 @@ Bill      Dr expense/asset per line (+ GST when no input credit), Dr input GST  
 Expense   Dr expense/asset (+ GST when no input credit), Dr input GST   Cr the bank or cash account
 Receipt   Dr bank or cash   Cr Trade receivables
 Payment   Dr Trade payables   Cr bank or cash
+Credit note  Dr income per line, Dr output GST   Cr Trade receivables
+Debit note   Dr Trade payables   Cr cost per line (+ GST when no input credit), Cr input GST
 
 Cancelling posts the exact reversal, dated the cancellation date. Lines carry the document's
 project so project profit can be read straight from the ledger.
@@ -26,6 +28,8 @@ from app.accounting.ledger import Line
 from app.api.errors import AppError
 from app.db.models import (
     Account,
+    AdjustmentNote,
+    AdjustmentNoteLine,
     Expense,
     JournalEntry,
     SalesInvoice,
@@ -192,6 +196,40 @@ def post_settlement(db: Session, s: Settlement, party: str, by: uuid.UUID) -> Jo
     )
 
 
+def post_note(
+    db: Session, n: AdjustmentNote, lines: Sequence[AdjustmentNoteLine], by: uuid.UUID
+) -> JournalEntry:
+    org, proj = n.organization_id, n.project_id
+    if n.kind == "credit":
+        jl = [Line(acc, debit=amt, project_id=proj) for acc, amt in
+              _grouped((ln.account_id, ln.taxable_value) for ln in lines).items()]  # fmt: skip
+        jl += _tax_lines(db, org, "dr", n.cgst, n.sgst, n.igst, "output", proj)
+        jl.append(Line(_sys(db, org, "receivables"), credit=n.total, description=n.party_name))
+        narration = f"Credit note {n.number} to {n.party_name}"
+    else:
+        jl = [Line(_sys(db, org, "payables"), debit=n.total, description=n.party_name)]
+        g = _grouped(
+            (ln.account_id, ln.taxable_value + (ZERO if n.gst_adjusted else
+                                                ln.cgst + ln.sgst + ln.igst))
+            for ln in lines
+        )  # fmt: skip
+        jl += [Line(acc, credit=amt, project_id=proj) for acc, amt in g.items()]
+        if n.gst_adjusted:
+            jl += _tax_lines(db, org, "cr", n.cgst, n.sgst, n.igst, "input", None)
+        narration = f"Debit note {n.number} to {n.party_name}"
+    return ledger.post(
+        db,
+        org,
+        entry_date=n.note_date,
+        lines=jl,
+        source_type="credit_note" if n.kind == "credit" else "debit_note",
+        source_id=n.id,
+        number=n.number,
+        narration=narration,
+        created_by=by,
+    )
+
+
 def reverse_document(
     db: Session, org: uuid.UUID, journal_id: uuid.UUID, on: date, by: uuid.UUID, label: str
 ) -> JournalEntry:
@@ -203,6 +241,40 @@ def reverse_document(
 
 
 def allocated(
+    db: Session, *, invoice_id: uuid.UUID | None = None, bill_id: uuid.UUID | None = None
+) -> Decimal:
+    """Receipts or payments set against the document plus credit applied by notes."""
+    return received(db, invoice_id=invoice_id, bill_id=bill_id) + credited(
+        db, invoice_id=invoice_id, bill_id=bill_id
+    )
+
+
+def credited(
+    db: Session, *, invoice_id: uuid.UUID | None = None, bill_id: uuid.UUID | None = None
+) -> Decimal:
+    """Part of live credit or debit notes set against the document."""
+    q = select(func.coalesce(func.sum(AdjustmentNote.applied), 0)).where(
+        AdjustmentNote.status == "posted"
+    )
+    if invoice_id is not None:
+        q = q.where(AdjustmentNote.invoice_id == invoice_id)
+    else:
+        q = q.where(AdjustmentNote.bill_id == bill_id)
+    return Decimal(db.scalar(q) or 0)
+
+
+def has_notes(
+    db: Session, *, invoice_id: uuid.UUID | None = None, bill_id: uuid.UUID | None = None
+) -> bool:
+    q = select(AdjustmentNote.id).where(AdjustmentNote.status == "posted")
+    if invoice_id is not None:
+        q = q.where(AdjustmentNote.invoice_id == invoice_id)
+    else:
+        q = q.where(AdjustmentNote.bill_id == bill_id)
+    return db.scalar(q.limit(1)) is not None
+
+
+def received(
     db: Session, *, invoice_id: uuid.UUID | None = None, bill_id: uuid.UUID | None = None
 ) -> Decimal:
     q = (
