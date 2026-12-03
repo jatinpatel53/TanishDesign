@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.accounting.assets import router as assets_router
 from app.accounting.financials import router as financials_router
 from app.accounting.gst_returns import router as gst_router
 from app.accounting.gstr2b import router as gstr2b_router
@@ -17,6 +18,7 @@ from app.accounting.purchases import router as purchases_router
 from app.accounting.reports import router as acc_reports_router
 from app.accounting.router import router as accounting_router
 from app.accounting.settlements import router as settlements_router
+from app.accounting.tally import router as tally_router
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
 from app.audit.router import router as audit_router
@@ -102,6 +104,8 @@ def create_app() -> FastAPI:
     app.include_router(financials_router)
     app.include_router(gstr2b_router)
     app.include_router(platform_books_router)
+    app.include_router(assets_router)
+    app.include_router(tally_router)
     app.include_router(gst_router)
     app.include_router(auth_router)
     app.include_router(tenancy_router)

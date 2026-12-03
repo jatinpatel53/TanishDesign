@@ -372,3 +372,35 @@ export type Gstr2bRecon = {
   itc_books: Heads;
 };
 export const periodLabel = (code: string) => /^\d{4}-\d{2}$/.test(code) ? `FY ${code}` : new Date(Number(code.slice(2)), Number(code.slice(0, 2)) - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+export type FixedAsset = {
+  id: string;
+  code: string;
+  name: string;
+  account_id: string;
+  account_name: string;
+  put_to_use: string;
+  cost: string;
+  salvage: string;
+  method: "slm" | "wdv";
+  rate: string;
+  opening_depreciation: string;
+  depreciated: string;
+  accumulated: string;
+  book_value: string;
+  depreciated_through: string | null;
+  status: "active" | "disposed";
+  disposed_on: string | null;
+  disposal_amount: string | null;
+  disposal_journal_id: string | null;
+  notes: string | null;
+};
+
+export type DepreciationRun = {
+  id: string;
+  through: string;
+  amount: string;
+  journal_entry_id: string;
+  reversal_journal_id: string | null;
+  lines: { asset_id: string; code: string; name: string; date_from: string; date_to: string; amount: string }[];
+};

@@ -17,7 +17,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.accounting.chart import DEFAULT_CHART
+from app.accounting.chart import DEFAULT_CHART, Seed
 from app.api.errors import AppError
 from app.db.models import (
     Account,
@@ -76,6 +76,38 @@ def seed_chart(db: Session, org_id: uuid.UUID) -> int:
     ]
     res = db.execute(insert(Account).values(rows).on_conflict_do_nothing())
     return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
+def ensure_system_accounts(
+    db: Session, org_id: uuid.UUID, seeds: Sequence[Seed]
+) -> dict[str, Account]:
+    """Create system accounts added after a company's chart was seeded. A code already used by
+    one of the company's own accounts moves to the next free code."""
+    out: dict[str, Account] = {}
+    for sa in seeds:
+        if sa.key is None:  # pragma: no cover - seeds are constants
+            raise ValueError(f"seed {sa.code} has no system key")
+        a = db.scalars(
+            select(Account).where(Account.organization_id == org_id, Account.system_key == sa.key)
+        ).first()
+        if a is None:
+            used = set(db.scalars(select(Account.code).where(Account.organization_id == org_id)))
+            code = int(sa.code)
+            while str(code) in used:
+                code += 1
+            a = Account(
+                organization_id=org_id,
+                code=str(code),
+                name=sa.name,
+                type=sa.type,
+                group_name=sa.group,
+                kind=sa.kind,
+                system_key=sa.key,
+            )
+            db.add(a)
+            db.flush()
+        out[sa.key] = a
+    return out
 
 
 def system_account(db: Session, org_id: uuid.UUID, key: str) -> Account:

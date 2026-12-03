@@ -37,6 +37,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.accounting import gst, ledger, posting
+from app.accounting.chart import Seed
 from app.accounting.gst_returns import sales_locked
 from app.accounting.ledger import Line
 from app.api.errors import AppError
@@ -67,34 +68,30 @@ CENT = Decimal("0.01")
 SYNC_BATCH = 200
 
 
-@dataclass(frozen=True)
-class SystemAccount:
-    key: str
-    code: str
-    name: str
-    type: str
-    group: str
-    kind: str = "general"
-
-
 PLATFORM_ACCOUNTS = (
-    SystemAccount(
-        "deferred_revenue",
+    Seed(
         "2450",
         "Subscription revenue received in advance",
         "liability",
         "Current liabilities",
+        "general",
+        "deferred_revenue",
     ),
-    SystemAccount(
-        "subscription_income", "4400", "Subscription income", "income", "Revenue from operations"
+    Seed(
+        "4400",
+        "Subscription income",
+        "income",
+        "Revenue from operations",
+        "general",
+        "subscription_income",
     ),
-    SystemAccount(
-        "gateway_clearing",
+    Seed(
         "1250",
         "Payment gateway clearing",
         "asset",
         "Cash and cash equivalents",
         "bank",
+        "gateway_clearing",
     ),
 )
 
@@ -119,31 +116,7 @@ def require_config(db: Session) -> PlatformBooks:
 
 
 def ensure_accounts(db: Session, org: uuid.UUID) -> dict[str, Account]:
-    """Create the platform's system accounts in `org` if missing. A code already used by the
-    company's own account moves to the next free code."""
-    out: dict[str, Account] = {}
-    for sa in PLATFORM_ACCOUNTS:
-        a = db.scalars(
-            select(Account).where(Account.organization_id == org, Account.system_key == sa.key)
-        ).first()
-        if a is None:
-            used = set(db.scalars(select(Account.code).where(Account.organization_id == org)))
-            code = int(sa.code)
-            while str(code) in used:
-                code += 1
-            a = Account(
-                organization_id=org,
-                code=str(code),
-                name=sa.name,
-                type=sa.type,
-                group_name=sa.group,
-                kind=sa.kind,
-                system_key=sa.key,
-            )
-            db.add(a)
-            db.flush()
-        out[sa.key] = a
-    return out
+    return ledger.ensure_system_accounts(db, org, PLATFORM_ACCOUNTS)
 
 
 def account_balance(db: Session, org: uuid.UUID, account_id: uuid.UUID) -> Decimal:

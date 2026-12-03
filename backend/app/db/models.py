@@ -1506,3 +1506,50 @@ class PlatformCustomer(Base):
     )
     books_organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
     customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id"))
+
+
+class FixedAsset(Base):
+    __tablename__ = "fixed_assets"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    code: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    put_to_use: Mapped[date] = mapped_column(Date)
+    cost: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    salvage: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    method: Mapped[str] = mapped_column(Text)
+    rate: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    opening_depreciation: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    depreciated: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    depreciated_through: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(Text, server_default="active")
+    disposed_on: Mapped[date | None] = mapped_column(Date)
+    disposal_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    disposal_journal_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class DepreciationRun(Base):
+    __tablename__ = "depreciation_runs"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    through: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    journal_entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    reversal_journal_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class DepreciationLine(Base):
+    __tablename__ = "depreciation_lines"
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    prev_through: Mapped[date | None] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))

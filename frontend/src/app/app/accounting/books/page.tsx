@@ -1,5 +1,6 @@
 import AccountingBoard from "@/components/accounting/AccountingBoard";
 import AccountingTabs from "@/components/accounting/AccountingTabs";
+import TallyExport from "@/components/accounting/TallyExport";
 import PageHeader from "@/components/ui/PageHeader";
 import { serverGet } from "@/lib/api";
 import type { Account, AccountingSettings, Journal } from "@/lib/accounting";
@@ -20,6 +21,11 @@ export default async function BooksPage() {
       <PageHeader title="Accounting" description="Journal, chart of accounts, trial balance and settings. Posted entries are never edited, only reversed." />
       <AccountingTabs />
       <AccountingBoard status={status} settings={settings} accounts={accounts ?? []} journals={journals ?? []} />
+      {status.features["tally.export"] && settings && (
+        <div className="mt-5">
+          <TallyExport booksStart={settings.books_start} />
+        </div>
+      )}
     </>
   );
 }

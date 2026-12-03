@@ -10,6 +10,7 @@ const TABS: [string, string][] = [
   ["/app/accounting/purchases", "Bills & expenses"],
   ["/app/accounting/reports", "Reports"],
   ["/app/accounting/gst", "GST returns"],
+  ["/app/accounting/assets", "Fixed assets"],
   ["/app/accounting/books", "Books"],
 ];
 

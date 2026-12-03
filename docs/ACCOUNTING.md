@@ -155,3 +155,25 @@ clearing (bank), 2450 Subscription revenue received in advance (liability) and 4
   Subscription income on the credit note: the invoice's revenue keeps being recognised over its period, so income
   nets to zero once that period is recognised, though received in advance reads high until then. Foreign-currency
   payments wait for multi-currency (9.6). The platform company can only be changed before any payment is posted.
+
+## Fixed assets and Tally export (9.6a, migration 0030, Advanced)
+
+- **Fixed asset register** (Accounting → Fixed assets). Post the purchase as usual (supplier bill, expense or journal
+  to a fixed-asset account), then add the asset with its cost, put-to-use date, salvage value and method: straight
+  line (SLM, on cost less salvage) or written-down value (WDV, on the value at the start of each financial year), at
+  a yearly rate. Choose the rate your accountant uses (Companies Act useful lives, or Income-tax block rates); the
+  Income-tax half-rate rule for assets used under 180 days is not applied.
+- Assets in use before the books start take their depreciation so far, which must match the accumulated
+  depreciation in the opening balances; they are depreciated from the books' first day.
+- **Depreciation** is posted for all active assets up to a date, by days (365 a year), in one entry: Dr
+  Depreciation, Cr Accumulated depreciation. Nothing goes below salvage value. The latest run can be undone (its
+  entry is reversed and the assets go back), unless an asset in it has since been disposed of.
+- **Disposal** charges depreciation up to the date, then posts Dr bank or cash (amount received), Dr accumulated
+  depreciation, Cr the asset's cost, and the difference to Profit (4310) or Loss (6110) on sale of fixed assets,
+  created when first needed. GST charged on the sale of an asset is not posted here; add it with a journal.
+- An asset can be deleted only if it was never depreciated.
+- **Tally export** (Accounting → Books): the ledgers and every voucher in a period (at most a year) as Tally XML.
+  Accounts map to Tally's groups (Bank Accounts, Sundry Debtors, Duties & Taxes, Sales Accounts, Indirect
+  Expenses...). Receivable and payable lines become one ledger per customer or supplier. Invoices, bills, receipts,
+  payments and notes become Sales, Purchase, Receipt, Payment, Credit Note and Debit Note vouchers; everything else
+  is a Journal. Import with Gateway of Tally > Import > Vouchers.
