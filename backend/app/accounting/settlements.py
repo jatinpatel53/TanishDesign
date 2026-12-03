@@ -30,6 +30,7 @@ from app.db.models import (
     SettlementAllocation,
     Supplier,
     SupplierBill,
+    TdsEntry,
 )
 from app.tenancy.context import TenantContext, require_role
 
@@ -305,6 +306,8 @@ def cancel_settlement(
         raise AppError(404, "settlement_not_found", "Receipt or payment not found")
     if s.status != "posted":
         raise AppError(409, "settlement_cancelled", "This is already cancelled")
+    if db.scalar(select(TdsEntry.id).where(TdsEntry.settlement_id == s.id)):
+        raise AppError(409, "is_tds", "This is a TDS entry; cancel it on the TDS screen")
     rev = posting.reverse_document(
         db, org, s.journal_entry_id, body.cancel_date or date.today(), tenant.user_id,
         f"{'receipt' if s.direction == 'in' else 'payment'} {s.number}",

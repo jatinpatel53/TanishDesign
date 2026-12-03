@@ -1584,3 +1584,40 @@ class BankStatementLine(Base):
     matched_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     matched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _ts()
+
+
+class TdsChallan(Base):
+    __tablename__ = "tds_challans"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    period: Mapped[str] = mapped_column(Text)
+    paid_on: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    interest: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    challan_number: Mapped[str] = mapped_column(Text)
+    bsr_code: Mapped[str] = mapped_column(Text)
+    journal_entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class TdsEntry(Base):
+    __tablename__ = "tds_entries"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    direction: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="posted")
+    settlement_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("settlements.id"))
+    section: Mapped[str] = mapped_column(Text)
+    act_reference: Mapped[str] = mapped_column(Text)
+    payment_code: Mapped[str | None] = mapped_column(Text)
+    party_name: Mapped[str] = mapped_column(Text)
+    pan: Mapped[str | None] = mapped_column(Text)
+    entry_date: Mapped[date] = mapped_column(Date)
+    base_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    rate: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    certificate: Mapped[str | None] = mapped_column(Text)
+    challan_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()

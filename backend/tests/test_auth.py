@@ -45,7 +45,7 @@ def sql(url: str, q: str, **params: object) -> list:
 def test_readyz_reports_migration(client: TestClient) -> None:
     r = client.get("/readyz")
     assert r.status_code == 200, r.text
-    assert r.json()["checks"] == {"database": "ok", "migration": "0031"}
+    assert r.json()["checks"] == {"database": "ok", "migration": "0032"}
 
 
 def test_register_creates_owner_org_and_session(client: TestClient, clean_db: str) -> None:

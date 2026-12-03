@@ -196,3 +196,29 @@ clearing (bank), 2450 Subscription revenue received in advance (liability) and 4
   plus payments in the books not yet on the statement (cheques not presented), plus statement lines not yet in the
   books, gives the balance the statement should show; the difference from the statement's balance is what is left
   to find. An entry and its reversal that are both unmatched cancel out and are not listed.
+
+## TDS (9.6c, migration 0032, Advanced)
+
+Rates are those of the section 393 tables of the Income-tax Act 2025 for FY 2026-27, kept in
+`backend/app/accounting/tds.py` (`SECTIONS`); review them when the Finance Act changes. Covered:
+contractors (old 194C, 1% for individuals and HUFs, 2% for others), professional fees (194J(b), 10%), technical
+fees (194J(a), 2%), rent of plant (194I(a), 2%) and of buildings (194I(b), 10%), commission (194H, 2%) and
+purchase of goods (194Q, 0.1%). Without a PAN the rate is 20% (5% for goods).
+
+- **Deduct** on a supplier bill (Accounting → TDS): on the value before GST, rounded to the rupee. The PAN defaults
+  to the one inside the supplier's GSTIN; its fourth letter decides individual/HUF or other. The deduction settles
+  that part of the bill: Dr Trade payables, Cr TDS payable. One deduction per bill; thresholds are shown, not
+  enforced, because they depend on payments outside these books.
+- **Deposit** a month's deductions with the challan number and BSR code: Dr TDS payable, Cr bank. Due by the 7th
+  of the next month (30 April for March). If late, interest of 1.5% a month or part, counted in calendar months
+  from the deduction, is worked out per deduction and posted to Interest on late payment of taxes (6210).
+- **TDS suffered**: a customer deducted TDS from an invoice. It settles that part of the invoice (Dr TDS
+  receivable, Cr Trade receivables) and counts as paid on the invoice; check it against Form 26AS / AIS.
+- Deductions not yet deposited can be cancelled (the entry is reversed and the bill is open again); TDS settlements
+  cannot be cancelled from the receipts and payments screen.
+- **Register** per financial year, and the quarterly statement data as CSV per quarter (deductee, PAN or
+  PANNOTAVBL, section, payment code, amounts, challan and BSR), to fill the return utility.
+- Not covered: salary TDS (section 392), TDS on payments to non-residents, lower-deduction certificates, and
+  generating the return file itself. **TCS**: TCS on sale of goods (old 206C(1H)) was withdrawn from 1 April 2025.
+  The TCS that remains (scrap, motor vehicles over ₹10 lakh and similar) rarely applies to a solar EPC company;
+  post it with a journal to TDS payable.

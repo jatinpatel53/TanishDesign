@@ -20,6 +20,7 @@ from app.accounting.reports import router as acc_reports_router
 from app.accounting.router import router as accounting_router
 from app.accounting.settlements import router as settlements_router
 from app.accounting.tally import router as tally_router
+from app.accounting.tds import router as tds_router
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router
 from app.audit.router import router as audit_router
@@ -108,6 +109,7 @@ def create_app() -> FastAPI:
     app.include_router(assets_router)
     app.include_router(tally_router)
     app.include_router(bank_router)
+    app.include_router(tds_router)
     app.include_router(gst_router)
     app.include_router(auth_router)
     app.include_router(tenancy_router)

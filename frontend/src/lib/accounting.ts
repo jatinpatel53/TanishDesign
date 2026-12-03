@@ -448,3 +448,59 @@ export type BankReconciliation = {
     amount: string;
   }[];
 };
+
+export type TdsSection = {
+  key: string;
+  label: string;
+  act_reference: string;
+  old_section: string;
+  rate_individual: string;
+  rate_other: string;
+  no_pan_rate: string;
+  threshold: string;
+};
+
+export type TdsEntry = {
+  id: string;
+  direction: "deducted" | "suffered";
+  status: "posted" | "cancelled";
+  number: string;
+  document_id: string | null;
+  document_number: string | null;
+  section: string;
+  act_reference: string;
+  payment_code: string | null;
+  party_name: string;
+  pan: string | null;
+  entry_date: string;
+  quarter: string;
+  base_amount: string;
+  rate: string;
+  amount: string;
+  certificate: string | null;
+  challan_id: string | null;
+  due_date: string | null;
+};
+
+export type TdsChallan = {
+  id: string;
+  period: string;
+  paid_on: string;
+  amount: string;
+  interest: string;
+  challan_number: string;
+  bsr_code: string;
+  journal_entry_id: string;
+  entries: number;
+};
+
+export type TdsRegister = {
+  fiscal_year: string;
+  deducted: TdsEntry[];
+  suffered: TdsEntry[];
+  challans: TdsChallan[];
+  to_deposit: { period: string; amount: string; due_date: string; overdue: boolean }[];
+  deducted_total: string;
+  deposited_total: string;
+  suffered_total: string;
+};
