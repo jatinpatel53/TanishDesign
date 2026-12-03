@@ -60,6 +60,7 @@ class PlanIn(StrictIn):
     max_members: Limit | None = None
     max_active_projects: Limit | None = None
     max_documents_per_month: Limit | None = None
+    accounting_tier: Literal["none", "basic", "advanced"] = "basic"
     sort_order: int = Field(default=0, ge=0, le=1000)
 
 
@@ -73,6 +74,8 @@ class PlanPatch(StrictIn):
     max_members: Limit | None = None
     max_active_projects: Limit | None = None
     max_documents_per_month: Limit | None = None
+    # Not frozen: changing it changes what accounting every company on the plan gets.
+    accounting_tier: Literal["none", "basic", "advanced"] | None = None
     sort_order: int | None = Field(default=None, ge=0, le=1000)
     status: Literal["active", "retired"] | None = None
     is_default: bool | None = None
@@ -136,6 +139,7 @@ def update_plan(plan_id: uuid.UUID, body: PlanPatch, admin: AdminDep, db: DbDep)
         "billing_interval",
         "trial_days",
         "sort_order",
+        "accounting_tier",
     ):
         if f in changed and getattr(body, f) is None:
             raise AppError(422, "invalid_value", f"{f} cannot be empty")

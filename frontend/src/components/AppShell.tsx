@@ -48,6 +48,7 @@ function navFor(role: string | null, kind: string | null, platformAdmin: boolean
     { href: "/app/members", label: "Team", icon: "users" },
     { href: "/app/billing", label: "Plan & billing", icon: "card" },
   ];
+  if (MANAGER_ROLES.has(role)) org.push({ href: "/app/accounting", label: "Accounting", icon: "book" });
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/branding", label: "Branding", icon: "file" });
   if (MANAGER_ROLES.has(role)) org.push({ href: "/app/audit", label: "Activity log", icon: "activity" });
   return [

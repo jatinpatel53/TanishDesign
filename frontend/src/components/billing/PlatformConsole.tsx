@@ -12,6 +12,7 @@ import ReasonForm from "@/components/platform/ReasonForm";
 import UsersPanel from "@/components/platform/UsersPanel";
 import Icon from "@/components/ui/Icon";
 import {
+  ACCOUNTING_TIER_LABEL,
   type OrgRow,
   type PaymentEvent,
   type Plan,
@@ -65,6 +66,7 @@ function NewPlanForm({ onDone, busy, setBusy }: { onDone: (e: ApiError | null) =
     max_members: "",
     max_active_projects: "",
     max_documents_per_month: "",
+    accounting_tier: "basic",
     sort_order: "0",
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -84,6 +86,7 @@ function NewPlanForm({ onDone, busy, setBusy }: { onDone: (e: ApiError | null) =
       max_members: num(f.max_members),
       max_active_projects: num(f.max_active_projects),
       max_documents_per_month: num(f.max_documents_per_month),
+      accounting_tier: f.accounting_tier,
       sort_order: Number(f.sort_order || 0),
     });
     setBusy(false);
@@ -134,6 +137,14 @@ function NewPlanForm({ onDone, busy, setBusy }: { onDone: (e: ApiError | null) =
         <label className="field-label">
           Documents a month
           <input type="number" min={1} value={f.max_documents_per_month} onChange={set("max_documents_per_month")} placeholder="Unlimited" className="input" />
+        </label>
+        <label className="field-label">
+          Accounting
+          <select value={f.accounting_tier} onChange={set("accounting_tier")} className="input">
+            <option value="none">{ACCOUNTING_TIER_LABEL.none}</option>
+            <option value="basic">{ACCOUNTING_TIER_LABEL.basic}</option>
+            <option value="advanced">{ACCOUNTING_TIER_LABEL.advanced}</option>
+          </select>
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="field-label">
@@ -308,6 +319,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd,
                   <th>Members</th>
                   <th>Projects</th>
                   <th>Docs / month</th>
+                  <th>Accounting</th>
                   <th>Status</th>
                   <th className="text-right">Actions</th>
                 </tr>
@@ -315,7 +327,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd,
               <tbody>
                 {plans.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="text-slate-500">
+                    <td colSpan={8} className="text-slate-500">
                       No plans yet. Until a default plan is active, companies have no limits.
                     </td>
                   </tr>
@@ -334,6 +346,29 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd,
                     <td className="tabular-nums">{limitText(p.max_members)}</td>
                     <td className="tabular-nums">{limitText(p.max_active_projects)}</td>
                     <td className="tabular-nums">{limitText(p.max_documents_per_month)}</td>
+                    <td>
+                      {p.status === "retired" ? (
+                        ACCOUNTING_TIER_LABEL[p.accounting_tier]
+                      ) : (
+                        <select
+                          aria-label={`Accounting on ${p.name}`}
+                          value={p.accounting_tier}
+                          disabled={busy}
+                          onChange={(e) =>
+                            patch(
+                              p,
+                              { accounting_tier: e.target.value },
+                              `Companies on ${p.name} now get ${ACCOUNTING_TIER_LABEL[e.target.value as Plan["accounting_tier"]].toLowerCase()}.`,
+                            )
+                          }
+                          className="input mt-0 py-1 text-sm"
+                        >
+                          <option value="none">{ACCOUNTING_TIER_LABEL.none}</option>
+                          <option value="basic">{ACCOUNTING_TIER_LABEL.basic}</option>
+                          <option value="advanced">{ACCOUNTING_TIER_LABEL.advanced}</option>
+                        </select>
+                      )}
+                    </td>
                     <td>
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset ${PLAN_STATUS[p.status]}`}>{p.status}</span>
                     </td>

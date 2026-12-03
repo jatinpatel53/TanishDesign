@@ -145,6 +145,13 @@ ACTIONS: frozenset[str] = frozenset(
         "leads.imported",
         "lead_form.updated",
         "lead_form.rotated",
+        "accounting.set_up",
+        "accounting.settings_updated",
+        "accounting.period_locked",
+        "accounting.account_created",
+        "accounting.account_updated",
+        "accounting.journal_posted",
+        "accounting.journal_reversed",
     }
 )
 

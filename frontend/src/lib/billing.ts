@@ -12,6 +12,7 @@ export type Plan = {
   max_members: number | null;
   max_active_projects: number | null;
   max_documents_per_month: number | null;
+  accounting_tier: "none" | "basic" | "advanced";
   is_default: boolean;
   sort_order: number;
 };
@@ -126,4 +127,10 @@ export type Reconciliation = {
   missing_locally: string[];
   missing_at_provider: string[];
   mismatched: Record<string, string>[];
+};
+
+export const ACCOUNTING_TIER_LABEL: Record<Plan["accounting_tier"], string> = {
+  none: "No accounting",
+  basic: "Basic accounting",
+  advanced: "Advanced accounting",
 };

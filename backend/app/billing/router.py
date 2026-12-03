@@ -37,6 +37,7 @@ class PlanOut(BaseModel):
     max_members: int | None
     max_active_projects: int | None
     max_documents_per_month: int | None
+    accounting_tier: str
     is_default: bool
     sort_order: int
 

@@ -84,6 +84,19 @@ Payment adapter, webhook verification and idempotency. **Check-in.**
 | ⏸ | Stock reservations | Later |
 | ⏳ | **Check-in: Phase 7** | Waiting for owner review |
 
+## Phase 9 — Accounting and GST engine
+Approved by the owner on 3 Dec 2026 (`docs/ACCOUNTING.md`). The plan sets the tier (none, basic or advanced).
+One double-entry ledger underneath. **Check-in after 9.6.**
+
+| Step | Scope | Status |
+|---|---|---|
+| 9.1 | Migration 0024: `plans.accounting_tier`; accounting settings (GSTIN, state, PAN, books start, lock date); chart of accounts with system accounts; append-only journal that must balance at commit (deferred triggers); numbering per financial year; tier check (402 `plan_upgrade_required`); manual journals, reversal, trial balance, account ledger; Accounting screen; tier selector in the platform console | **Done** |
+| 9.2 | Basic: GST tax invoices from proposals/BOMs (CGST/SGST or IGST by place of supply, HSN), milestone invoices, receipts, expenses, supplier bills from purchase orders, customer/supplier balances and ageing, cash book, project profit, CSV export | Next |
+| 9.3 | Advanced books: chart of accounts editor, debit/credit notes, P&L, balance sheet, cash flow, day book, year-end close | |
+| 9.4 | GST return engine: GSTR-1, 1A, 3B, 2B and IMS matching, 9/9C, composition and QRMP, JSON export; GSP filing, e-invoice and e-way bill once a GSP is chosen (💳, needs approval) | |
+| 9.5 | Platform owner books: subscription payments posted automatically, GST invoices to companies, deferred revenue, gateway reconciliation | |
+| 9.6 | Advanced compliance: TDS/TCS, bank statement import and reconciliation, multi-currency, fixed assets and depreciation, Tally XML export | |
+
 ## Phase 8 — Hardening and launch (Gate F)
 **Changed by the owner on 2026-12-01 (ADR-0003):** self-host on the owner's PC behind a Cloudflare Tunnel instead
 of Google Cloud. No cloud spend. The Google Cloud plan below stays as the later upgrade path.

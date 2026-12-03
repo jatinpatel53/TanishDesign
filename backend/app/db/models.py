@@ -574,6 +574,8 @@ class Plan(Base):
     max_documents_per_month: Mapped[int | None] = mapped_column(Integer)
     is_default: Mapped[bool] = mapped_column(Boolean, server_default="false")
     sort_order: Mapped[int] = mapped_column(Integer, server_default="0")
+    # 'none', 'basic' or 'advanced' (Phase 9). Not frozen: changeable on an active plan.
+    accounting_tier: Mapped[str] = mapped_column(Text, server_default="basic")
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
 
@@ -1108,3 +1110,77 @@ class LeadCapture(Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+# ---------------------------------------------------------------- accounting (Phase 9)
+class AccountingSettings(Base):
+    __tablename__ = "accounting_settings"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    legal_name: Mapped[str] = mapped_column(Text)
+    gstin: Mapped[str | None] = mapped_column(Text)
+    gst_state_code: Mapped[str] = mapped_column(Text)
+    pan: Mapped[str | None] = mapped_column(Text)
+    gst_registration: Mapped[str] = mapped_column(Text, server_default="regular")
+    base_currency: Mapped[str] = mapped_column(Text, server_default="INR")
+    books_start: Mapped[date] = mapped_column(Date)
+    lock_date: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    code: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+    group_name: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text, server_default="general")
+    system_key: Mapped[str | None] = mapped_column(Text)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class JournalEntry(Base):
+    """Append-only; balanced at commit (deferred database triggers)."""
+
+    __tablename__ = "journal_entries"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    number: Mapped[str] = mapped_column(Text)
+    entry_date: Mapped[date] = mapped_column(Date)
+    narration: Mapped[str | None] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(Text)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    reverses_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+
+
+class JournalLine(Base):
+    __tablename__ = "journal_lines"
+    id: Mapped[uuid.UUID] = _pk()
+    entry_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    line_no: Mapped[int] = mapped_column(Integer)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    debit: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    credit: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    description: Mapped[str | None] = mapped_column(Text)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class AccountingSequence(Base):
+    __tablename__ = "accounting_sequences"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    series: Mapped[str] = mapped_column(Text, primary_key=True)
+    fiscal_year: Mapped[str] = mapped_column(Text, primary_key=True)
+    next_value: Mapped[int] = mapped_column(Integer, server_default="1")

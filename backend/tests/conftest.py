@@ -64,7 +64,9 @@ def clean_db(migrated_db: str) -> Iterator[str]:
     with eng.begin() as c:
         c.execute(
             text(
-                "TRUNCATE lead_capture, lead_activities, leads, "
+                "TRUNCATE accounting_sequences, journal_lines, journal_entries, accounts, "
+                "accounting_settings, "
+                "lead_capture, lead_activities, leads, "
                 "market_payment_events, market_order_lines, market_orders, "
                 "market_proposal_lines, market_proposals, market_rfq_invites, market_rfq_lines, "
                 "market_rfqs, market_listings, market_settings, supplier_profiles, "
