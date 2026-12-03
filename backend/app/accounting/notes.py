@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.accounting import gst, ledger, posting, tiers
+from app.accounting.gst_returns import sales_locked
 from app.accounting.purchases import COST_KINDS, COST_TYPES, CancelIn
 from app.api.errors import AppError
 from app.api.schemas import StrictIn
@@ -167,6 +168,7 @@ def record_note(body: NoteIn, tenant: BookDep, db: DbDep) -> NoteOut:
             raise AppError(422, "invoice_not_found", "Invoice not found")
         if inv.status != "issued":
             raise AppError(409, "invoice_not_issued", "A credit note needs an issued invoice")
+        sales_locked(db, org, body.note_date)
         if body.note_date < inv.invoice_date:
             raise AppError(422, "note_before_document", "The note is dated before the invoice")
         n.invoice_id, n.party_name, n.project_id = inv.id, inv.customer_name, inv.project_id
@@ -305,6 +307,9 @@ def cancel_note(note_id: uuid.UUID, body: CancelIn, tenant: BookDep, db: DbDep) 
     n = _note(db, org, note_id, lock=True)
     if n.status != "posted":
         raise AppError(409, "note_cancelled", "This note is already cancelled")
+    if n.kind == "credit":
+        sales_locked(db, org, n.note_date)
+        sales_locked(db, org, body.cancel_date or date.today())
     rev = posting.reverse_document(
         db, org, n.journal_entry_id, body.cancel_date or date.today(), tenant.user_id,
         f"note {n.number}",

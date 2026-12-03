@@ -12,6 +12,8 @@ export type AccountingSettings = {
   base_currency: string;
   books_start: string;
   lock_date: string | null;
+  gst_filing: "monthly" | "quarterly" | null;
+  composition_rate: string | null;
 };
 
 export type AccountType = "asset" | "liability" | "equity" | "income" | "expense";
@@ -319,3 +321,23 @@ export type CashFlow = {
 
 export type YearClose = { fiscal_year: string; period_end: string; journal_entry_id: string | null; journal_number: string | null; profit: string; created_at: string };
 export type YearCloseStatus = { closed: YearClose[]; next_to_close: string | null; lock_date: string | null };
+
+export type GstReturnType = "GSTR1" | "GSTR1A" | "GSTR3B" | "CMP08";
+export const GST_RETURN_LABEL: Record<GstReturnType, string> = { GSTR1: "GSTR-1", GSTR1A: "GSTR-1A", GSTR3B: "GSTR-3B", CMP08: "CMP-08" };
+export type FiledInfo = { status: "filed" | "amending"; arn: string | null; filed_on: string; updated_at: string };
+export type GstCalendar = {
+  fiscal_year: string;
+  gst_registration: string;
+  gst_filing: string | null;
+  periods: { period: string; start: string; end: string; returns: Partial<Record<GstReturnType, string>>; filed: Partial<Record<GstReturnType, FiledInfo>> }[];
+};
+export type GstPrepared = {
+  return_type: GstReturnType;
+  period: string;
+  start: string;
+  end: string;
+  filed: FiledInfo | null;
+  summary: Record<string, unknown>;
+  payload: Record<string, unknown>;
+};
+export const periodLabel = (code: string) => new Date(Number(code.slice(2)), Number(code.slice(0, 2)) - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });

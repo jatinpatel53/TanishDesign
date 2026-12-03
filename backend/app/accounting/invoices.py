@@ -21,6 +21,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.accounting import gst, ledger, posting, tiers
+from app.accounting.gst_returns import sales_locked
 from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.audit import record
@@ -440,6 +441,7 @@ def issue_invoice(invoice_id: uuid.UUID, tenant: IssueDep, db: DbDep) -> Invoice
     inv = _invoice(db, org, invoice_id, lock=True)
     if inv.status != "draft":
         raise AppError(409, "invoice_not_draft", "This invoice is already issued")
+    sales_locked(db, org, inv.invoice_date)
     # Recompute with today's settings: the GST registration or state may have changed.
     old = _lines(db, inv.id)
     body = [
@@ -487,6 +489,8 @@ def cancel_invoice(
     inv = _invoice(db, org, invoice_id, lock=True)
     if inv.status != "issued":
         raise AppError(409, "invoice_not_issued", "Only an issued invoice can be cancelled")
+    sales_locked(db, org, inv.invoice_date)
+    sales_locked(db, org, body.cancel_date or date.today())
     if posting.received(db, invoice_id=inv.id) > 0:
         raise AppError(
             409, "invoice_has_receipts", "Cancel the receipts against this invoice first"

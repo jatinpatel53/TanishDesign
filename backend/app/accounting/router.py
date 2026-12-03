@@ -89,6 +89,8 @@ class SettingsPatch(StrictIn):
     gst_state_code: StateCode | None = None
     pan: Pan | None = None
     lock_date: date | None = None
+    gst_filing: Literal["monthly", "quarterly"] | None = None
+    composition_rate: Decimal | None = Field(default=None, gt=0, le=10, decimal_places=2)
 
 
 class SettingsOut(BaseModel):
@@ -100,6 +102,8 @@ class SettingsOut(BaseModel):
     base_currency: str
     books_start: date
     lock_date: date | None
+    gst_filing: str | None
+    composition_rate: Decimal | None
     created_at: datetime
     updated_at: datetime
 
@@ -184,7 +188,7 @@ def update_settings(body: SettingsPatch, tenant: BookDep, db: DbDep) -> Settings
     s.gst_registration = reg
     s.gstin = gstin
     s.gst_state_code = state
-    for f in ("legal_name", "pan", "lock_date"):
+    for f in ("legal_name", "pan", "lock_date", "gst_filing", "composition_rate"):
         if f in changed:
             setattr(s, f, getattr(body, f))
     db.flush()

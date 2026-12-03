@@ -96,7 +96,28 @@ one needs an ADR.
 system accounts the app posts to (cash, bank, receivables, payables, input/output CGST/SGST/IGST, RCM, TDS,
 advances, sales, service income, purchases, round-off and the rest).
 
-## GST filing
+## GST returns (9.4, migration 0027)
 
-Filing straight to the GST portal goes through a GST Suvidha Provider (GSP). That needs a contract and has a cost,
-so it needs the owner's approval. Until then, Advanced also exports the portal's JSON.
+Accounting → GST returns. Set how the company files first (`gst_filing`: monthly, or quarterly under QRMP; a
+composition company gives its `composition_rate` instead). Both stay empty until set, so no return is prepared on
+a guess. The calendar shows each period's returns and due dates (GSTR-1 11th, or 13th after the quarter; GSTR-3B
+20th, or 22nd/24th by state under QRMP; CMP-08 18th after the quarter).
+
+- **GSTR-1** from issued invoices and credit notes dated in the period: b2b, b2cl (inter-state to unregistered
+  above Rs 1 lakh), b2cs (by place of supply and rate), cdnr, cdnur, nil, HSN summary split B2B and B2C (Table 12),
+  documents issued with cancelled counts (Table 13). Download as the portal's offline-tool JSON.
+- **GSTR-3B**: 3.1(a) outward taxable, 3.1(c) nil, 3.2 inter-state supplies to unregistered persons by state,
+  4 input credit (bills and expenses with credit claimed, less debit notes), 5 nil/exempt inward, and the tax
+  payable after setting off credit in the Rule 88A order (IGST credit first; CGST and SGST never cross).
+- **CMP-08** for composition: turnover less credit notes times the composition rate, half CGST, half SGST.
+- **Record as filed** (date and ARN) freezes what was prepared. A filed GSTR-1 or CMP-08 locks sales documents
+  dated in its period (409 `gst_period_filed`): correct them with a credit note in an open period.
+- **GSTR-1A** (Advanced): reopen a filed GSTR-1 once, before the period's GSTR-3B is filed; the app lists the
+  documents added or changed since the filed GSTR-1; recording GSTR-1A as filed locks the period again.
+- Known gaps: nil, exempt and non-GST supplies are all reported as nil-rated; advances (Table 11) and reverse
+  charge are not reported yet; credit for late bills follows the bill date.
+
+## GST filing through a GSP
+
+Filing straight to the GST portal, e-invoice (IRN) and e-way bills go through a GST Suvidha Provider (GSP). That
+needs a contract and has a cost, so it needs the owner's approval. Until then, the app prepares the portal JSON.

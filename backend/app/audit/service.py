@@ -166,6 +166,8 @@ ACTIONS: frozenset[str] = frozenset(
         "accounting.note_cancelled",
         "accounting.year_closed",
         "accounting.year_reopened",
+        "accounting.gst_return_filed",
+        "accounting.gst_return_amending",
     }
 )
 

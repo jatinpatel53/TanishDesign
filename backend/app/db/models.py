@@ -1126,6 +1126,8 @@ class AccountingSettings(Base):
     base_currency: Mapped[str] = mapped_column(Text, server_default="INR")
     books_start: Mapped[date] = mapped_column(Date)
     lock_date: Mapped[date | None] = mapped_column(Date)
+    gst_filing: Mapped[str | None] = mapped_column(Text)
+    composition_rate: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
 
@@ -1417,3 +1419,20 @@ class FiscalYearClose(Base):
     profit: Mapped[Decimal] = mapped_column(Numeric(18, 2))
     closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
+
+
+class GstReturn(Base):
+    __tablename__ = "gst_returns"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    return_type: Mapped[str] = mapped_column(Text)
+    period: Mapped[str] = mapped_column(Text)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(Text, server_default="filed")
+    arn: Mapped[str | None] = mapped_column(Text)
+    filed_on: Mapped[date] = mapped_column(Date)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    filed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
