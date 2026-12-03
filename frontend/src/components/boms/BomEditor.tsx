@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import Icon from "@/components/ui/Icon";
@@ -16,6 +17,7 @@ type Props = {
   initialBom: Bom | null;
   boms: BomSummary[];
   initialDocs: DocumentRow[];
+  canInvoice?: boolean;
 };
 
 const STATUS: Record<Bom["status"], string> = {
@@ -185,6 +187,37 @@ function AddItem({ onAdd, onClose }: { onAdd: (p: Product, q: string) => Promise
         {items?.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No products found.</li>}
       </ul>
     </div>
+  );
+}
+
+function InvoiceBom({ bomId }: { bomId: string }) {
+  const router = useRouter();
+  const [percent, setPercent] = useState("100");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function draft() {
+    setBusy(true);
+    const r = await apiPost<{ id: string }>("/accounting/invoices/from-bom", { bom_id: bomId, invoice_date: new Date().toISOString().slice(0, 10), percent });
+    setBusy(false);
+    if (r.ok) router.push(`/app/accounting/invoices/${r.data.id}`);
+    else setError(describeError(r.error));
+  }
+  return (
+    <section className="card card-body" aria-label="Invoice">
+      <h2 className="section-title">Invoice the customer</h2>
+      <p className="hint">Drafts a GST invoice at this BOM&apos;s released prices and tax rates. Use a part for milestone billing, for example 30% on order.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="field">
+          <span className="label">Part of the BOM (%)</span>
+          <input className="input w-28" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} />
+        </label>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={draft}>
+          <Icon name="file" className="h-4 w-4" />
+          {busy ? "Drafting…" : "Draft invoice"}
+        </button>
+      </div>
+      {error && <p className="alert-error mt-3">{error}</p>}
+    </section>
   );
 }
 
@@ -395,6 +428,7 @@ export default function BomEditor(props: Props) {
           )}
         </section>
         {bom.status !== "draft" && <Documents projectId={projectId} bom={bom} canEdit={canEdit} docs={docs} setDocs={setDocs} />}
+        {bom.status === "released" && props.canInvoice && <InvoiceBom bomId={bom.id} />}
       </div>
 
       <aside className="space-y-6">

@@ -46,6 +46,28 @@ the plan includes it, so screens can hide what is missing.
 - Entries posted by documents (invoices and so on, from 9.2) are reversed by cancelling the document, not from the
   journal.
 
+## Documents (9.2, migration 0025)
+
+- **Sales invoices.** Drafted by owners, admins and sales; issued and cancelled by owners and admins. Drafts can be
+  changed or discarded. Issuing recomputes tax, takes the next `INV/<FY>/<n>` number and posts the entry; after that
+  the only change Postgres allows is issued to cancelled (a reversing entry, refused while receipts are set against
+  it). Place of supply: the one given, else the customer's GSTIN state, the site's, the customer's, the company's.
+  Same state as the company: CGST + SGST at half the rate each; otherwise IGST. Tax is rounded per line to the paisa
+  and the total to the rupee with a round-off line. A composition or unregistered company issues a bill of supply
+  with no GST. A tax invoice needs HSN/SAC on every line. A released BOM can be invoiced whole or by a percentage
+  (milestone billing). The PDF prints from the stored values, with a DRAFT or CANCELLED mark.
+- **Supplier bills** (owners, admins, procurement) post to payables, one per supplier invoice number. Input credit
+  is taken only when the company is regular GST registered and the supplier's GSTIN is given; otherwise the GST is
+  part of the cost. A purchase order can prefill a bill.
+- **Expenses** are paid on the spot from a bank or cash account.
+- **Receipts and supplier payments** are set against the oldest open invoices or bills, against the ones picked, or
+  kept as an advance. Postgres refuses an allocation above the document's total or the payment's amount.
+- **Reports:** customer and supplier balances with ageing, customer statement, cash and bank book, sales, purchase
+  and expense registers (CSV), GST summary, and profit by project read from ledger lines that name a project.
+
+Screens: Accounting → Overview, Invoices, Receipts & payments, Bills & expenses, Reports, Books; and "Invoice the
+customer" on a released BOM.
+
 ## Roles
 
 Owners and admins keep the books. Any member can read `/status`. The fixed role list has no accountant role; adding

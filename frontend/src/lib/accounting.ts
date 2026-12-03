@@ -92,3 +92,155 @@ export function fyStart(today = new Date()): string {
   const y = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
   return `${y}-04-01`;
 }
+
+export type InvoiceLine = {
+  line_no: number;
+  description: string;
+  hsn_sac: string | null;
+  quantity: string;
+  unit_code: string;
+  unit_price: string;
+  discount_percent: string;
+  taxable_value: string;
+  gst_rate: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  account_id: string;
+};
+
+export type PaymentStatus = "draft" | "unpaid" | "part_paid" | "paid" | "overdue" | "cancelled";
+
+export type Invoice = {
+  id: string;
+  number: string | null;
+  status: "draft" | "issued" | "cancelled";
+  kind: "tax_invoice" | "bill_of_supply";
+  customer_id: string;
+  customer_name: string;
+  customer_gstin: string | null;
+  billing_address: string | null;
+  project_id: string | null;
+  bom_id: string | null;
+  invoice_date: string;
+  due_date: string | null;
+  place_of_supply: string;
+  supply_type: "intra" | "inter";
+  subtotal: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  round_off: string;
+  total: string;
+  paid: string;
+  balance: string;
+  payment_status: PaymentStatus;
+  notes: string | null;
+  cancel_reason: string | null;
+  lines: InvoiceLine[] | null;
+};
+
+export type Bill = {
+  id: string;
+  number: string;
+  status: "posted" | "cancelled";
+  supplier_id: string;
+  supplier_name: string;
+  supplier_gstin: string | null;
+  supplier_invoice_number: string;
+  bill_date: string;
+  due_date: string | null;
+  itc_claimed: boolean;
+  subtotal: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  total: string;
+  paid: string;
+  balance: string;
+};
+
+export type Expense = {
+  id: string;
+  number: string;
+  status: "posted" | "cancelled";
+  expense_date: string;
+  account_id: string;
+  paid_from_account_id: string;
+  vendor_name: string | null;
+  itc_claimed: boolean;
+  amount: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  total: string;
+};
+
+export type Settlement = {
+  id: string;
+  number: string;
+  direction: "in" | "out";
+  status: "posted" | "cancelled";
+  party_id: string;
+  party_name: string;
+  settle_date: string;
+  amount: string;
+  allocated: string;
+  unallocated: string;
+  mode: string;
+  reference: string | null;
+  allocations: { document_id: string; document_number: string; amount: string }[];
+};
+
+export type PartyBalance = {
+  party_id: string;
+  name: string;
+  billed: string;
+  settled: string;
+  balance: string;
+  advance: string;
+  ageing: Record<"current" | "1_30" | "31_60" | "61_90" | "over_90", string>;
+  oldest_due: string | null;
+};
+
+export type GstSummary = {
+  date_from: string;
+  date_to: string;
+  output: { cgst: string; sgst: string; igst: string };
+  input: { cgst: string; sgst: string; igst: string };
+  output_by_rate: { rate: string; taxable: string; cgst: string; sgst: string; igst: string }[];
+  net_payable: string;
+};
+
+export type ProjectProfit = { project_id: string; name: string; income: string; costs: string; profit: string; margin_percent: string | null };
+
+export type LedgerView = {
+  account: Account;
+  date_from: string;
+  date_to: string;
+  opening: string;
+  closing: string;
+  rows: { entry_id: string; number: string; entry_date: string; narration: string | null; description: string | null; debit: string; credit: string; balance: string }[];
+};
+
+export const PAY_STATUS: Record<PaymentStatus, [string, string]> = {
+  draft: ["Draft", "bg-slate-100 text-slate-700 ring-slate-300"],
+  unpaid: ["Unpaid", "bg-amber-50 text-amber-800 ring-amber-300"],
+  part_paid: ["Part paid", "bg-sky-50 text-sky-800 ring-sky-300"],
+  paid: ["Paid", "bg-emerald-50 text-emerald-800 ring-emerald-300"],
+  overdue: ["Overdue", "bg-red-50 text-red-800 ring-red-300"],
+  cancelled: ["Cancelled", "bg-slate-100 text-slate-500 ring-slate-300"],
+};
+
+export const GST_RATES = ["0", "0.25", "3", "5", "12", "18", "28", "40"];
+
+export const MODES: [string, string][] = [
+  ["bank_transfer", "Bank transfer (NEFT/RTGS/IMPS)"],
+  ["upi", "UPI"],
+  ["cheque", "Cheque"],
+  ["cash", "Cash"],
+  ["card", "Card"],
+  ["other", "Other"],
+];
+
+export const today = () => new Date().toISOString().slice(0, 10);

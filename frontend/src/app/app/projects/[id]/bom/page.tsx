@@ -4,8 +4,9 @@ import BomEditor from "@/components/boms/BomEditor";
 import PageHeader from "@/components/ui/PageHeader";
 import { getMe, serverGet } from "@/lib/api";
 import type { Bom, BomSummary, DocumentRow } from "@/lib/boms";
+import type { AccountingStatus } from "@/lib/accounting";
 import type { Project } from "@/lib/projects";
-import { CRM_WRITER_ROLES } from "@/lib/roles";
+import { CRM_WRITER_ROLES, MANAGER_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Bill of materials" };
@@ -24,9 +25,10 @@ export default async function BomPage({ params, searchParams }: { params: Promis
   if (!project) notFound();
   const wanted = revision && /^\d{1,4}$/.test(revision) ? Number(revision) : project.current_revision.revision_number;
   if (!project.revisions.some((r) => r.revision_number === wanted)) notFound();
-  const [boms, docs] = await Promise.all([
+  const [boms, docs, books] = await Promise.all([
     serverGet<BomSummary[]>(`/projects/${id}/boms`),
     serverGet<DocumentRow[]>(`/projects/${id}/documents`),
+    MANAGER_ROLES.has(mine.role) ? serverGet<AccountingStatus>("/accounting/status") : Promise.resolve(null),
   ]);
   const all = boms ?? [];
   const mineRev = all.filter((b) => b.revision_number === wanted);
@@ -49,6 +51,7 @@ export default async function BomPage({ params, searchParams }: { params: Promis
         initialBom={chosen}
         boms={all}
         initialDocs={docs ?? []}
+        canInvoice={!!books?.set_up && !!books.features.invoices}
       />
     </>
   );
