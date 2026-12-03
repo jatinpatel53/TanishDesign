@@ -9,7 +9,7 @@ own accounts, manual journals, reversals, the period lock and the ledger reports
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -24,7 +24,7 @@ from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.audit import record
 from app.auth.deps import DbDep
-from app.db.models import Account, AccountingSettings, JournalEntry, JournalLine, Organization
+from app.db.models import Account, AccountingSettings, JournalEntry, Organization
 from app.tenancy.context import TenantContext, TenantDep, require_role
 
 router = APIRouter(prefix="/api/v1/accounting", tags=["accounting"])
@@ -581,44 +581,25 @@ def account_ledger(
     end = date_to or date.today()
     if end < start:
         raise AppError(422, "invalid_range", "date_to is before date_from")
-    sign = Decimal(1) if a.type in ("asset", "expense") else Decimal(-1)
-    opening = Decimal("0.00")
-    if start > s.books_start:
-        for b in ledger.balances(db, org, as_of=start - timedelta(days=1)):
-            if b.account.id == a.id:
-                opening = b.balance
-    running = opening
-    rows = []
-    for ln, e in db.execute(
-        select(JournalLine, JournalEntry)
-        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
-        .where(
-            JournalLine.account_id == a.id,
-            JournalEntry.organization_id == org,
-            JournalEntry.entry_date >= start,
-            JournalEntry.entry_date <= end,
+    opening, srows, closing = ledger.statement(db, org, a, start, end)
+    rows = [
+        LedgerRow(
+            entry_id=r.entry.id,
+            number=r.entry.number,
+            entry_date=r.entry.entry_date,
+            narration=r.entry.narration,
+            description=r.line.description,
+            debit=r.line.debit,
+            credit=r.line.credit,
+            balance=r.balance,
         )
-        .order_by(JournalEntry.entry_date, JournalEntry.created_at, JournalLine.line_no)
-        .limit(5000)
-    ):
-        running += sign * (ln.debit - ln.credit)
-        rows.append(
-            LedgerRow(
-                entry_id=e.id,
-                number=e.number,
-                entry_date=e.entry_date,
-                narration=e.narration,
-                description=ln.description,
-                debit=ln.debit,
-                credit=ln.credit,
-                balance=running,
-            )
-        )
+        for r in srows
+    ]
     return AccountLedgerOut(
         account=_account_out(a),
         date_from=start,
         date_to=end,
         opening=opening,
         rows=rows,
-        closing=running,
+        closing=closing,
     )

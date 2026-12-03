@@ -108,9 +108,12 @@ def post(
     source_id: uuid.UUID | None = None,
     reverses_id: uuid.UUID | None = None,
     created_by: uuid.UUID | None = None,
+    number: str | None = None,
 ) -> JournalEntry:
-    """Post a balanced entry. Raises 422 with a reason a person can act on; the database
-    checks balance, lock date and immutability again at commit."""
+    """Post a balanced entry. `number` is the source document's number when it has one (an
+    invoice's journal entry carries the invoice number); otherwise the next in `series`.
+    Raises 422 with a reason a person can act on; the database checks balance, lock date and
+    immutability again at commit."""
     s = settings_of(db, org_id)
     if entry_date < s.books_start:
         raise AppError(422, "before_books_start", f"The books start on {s.books_start.isoformat()}")
@@ -161,7 +164,7 @@ def post(
             raise AppError(422, "project_not_found", "A project on this entry was not found")
     entry = JournalEntry(
         organization_id=org_id,
-        number=next_number(db, org_id, series, entry_date),
+        number=number or next_number(db, org_id, series, entry_date),
         entry_date=entry_date,
         narration=narration,
         source_type=source_type,
@@ -278,3 +281,48 @@ def balances(
         for a in accounts
         if a.id in totals
     ]
+
+
+@dataclass(frozen=True)
+class StatementRow:
+    entry: JournalEntry
+    line: JournalLine
+    balance: Decimal
+
+
+def statement(
+    db: Session, org_id: uuid.UUID, account: Account, start: date, end: date, *, limit: int = 5000
+) -> tuple[Decimal, list[StatementRow], Decimal]:
+    """Opening balance, each posting in [start, end] with a running balance, closing balance.
+    Balances are on the account's normal side (debit for assets and expenses)."""
+    sign = Decimal(1) if account.type in ("asset", "expense") else Decimal(-1)
+    before = db.execute(
+        select(
+            func.coalesce(func.sum(JournalLine.debit), 0),
+            func.coalesce(func.sum(JournalLine.credit), 0),
+        )
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .where(
+            JournalLine.account_id == account.id,
+            JournalEntry.organization_id == org_id,
+            JournalEntry.entry_date < start,
+        )
+    ).one()
+    opening = (sign * (Decimal(before[0]) - Decimal(before[1]))).quantize(CENT)
+    running = opening
+    rows = []
+    for ln, e in db.execute(
+        select(JournalLine, JournalEntry)
+        .join(JournalEntry, JournalEntry.id == JournalLine.entry_id)
+        .where(
+            JournalLine.account_id == account.id,
+            JournalEntry.organization_id == org_id,
+            JournalEntry.entry_date >= start,
+            JournalEntry.entry_date <= end,
+        )
+        .order_by(JournalEntry.entry_date, JournalEntry.created_at, JournalLine.line_no)
+        .limit(limit)
+    ):
+        running += sign * (ln.debit - ln.credit)
+        rows.append(StatementRow(e, ln, running))
+    return opening, rows, running

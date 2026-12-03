@@ -152,6 +152,16 @@ ACTIONS: frozenset[str] = frozenset(
         "accounting.account_updated",
         "accounting.journal_posted",
         "accounting.journal_reversed",
+        "accounting.invoice_drafted",
+        "accounting.invoice_issued",
+        "accounting.invoice_cancelled",
+        "accounting.bill_recorded",
+        "accounting.bill_cancelled",
+        "accounting.expense_recorded",
+        "accounting.expense_cancelled",
+        "accounting.receipt_recorded",
+        "accounting.payment_recorded",
+        "accounting.settlement_cancelled",
     }
 )
 
