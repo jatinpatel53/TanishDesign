@@ -1460,3 +1460,49 @@ class Gstr2bDocument(Base):
     ims_reason: Mapped[str | None] = mapped_column(Text)
     imported_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+class PlatformBooks(Base):
+    """Single row: the company whose books hold the platform owner's accounts."""
+
+    __tablename__ = "platform_books"
+    id: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    gst_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    sac_code: Mapped[str] = mapped_column(Text)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = _ts()
+
+
+class PlatformPaymentPosting(Base):
+    __tablename__ = "platform_payment_postings"
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id"), primary_key=True)
+    books_organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    status: Mapped[str] = mapped_column(Text)
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    settlement_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, server_default="1")
+    updated_at: Mapped[datetime] = _ts()
+
+
+class PlatformRevenueSchedule(Base):
+    __tablename__ = "platform_revenue_schedules"
+    invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    service_start: Mapped[date] = mapped_column(Date)
+    service_end: Mapped[date] = mapped_column(Date)
+    recognised: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    recognised_through: Mapped[date | None] = mapped_column(Date)
+
+
+class PlatformCustomer(Base):
+    """The customer record, in the platform's books, for a company that pays the platform."""
+
+    __tablename__ = "platform_customers"
+    tenant_organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    books_organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id"))

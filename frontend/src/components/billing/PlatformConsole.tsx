@@ -7,6 +7,7 @@ import MarketAdminPanel from "@/components/market/MarketAdminPanel";
 import SuppliersAdminPanel from "@/components/market/SuppliersAdminPanel";
 import TsdAccessPanel from "@/components/tsd/TsdAccessPanel";
 import ActivityPanel from "@/components/platform/ActivityPanel";
+import PlatformBooksPanel from "@/components/platform/PlatformBooksPanel";
 import PlatformOverview from "@/components/platform/PlatformOverview";
 import ReasonForm from "@/components/platform/ReasonForm";
 import UsersPanel from "@/components/platform/UsersPanel";
@@ -25,7 +26,7 @@ import {
 import { type ApiError, apiCall, apiGet, apiPatch, apiPost, describeError } from "@/lib/client";
 import type { MarketSettings, MarketSummary, PlatformOrder, PlatformSupplier } from "@/lib/market";
 import type { PlatformTsd } from "@/lib/tsd";
-import { type ActivityPage, type Overview, type PlatformUser, STATUS_BADGE } from "@/lib/platform";
+import { type ActivityPage, type Overview, type PlatformBooks, type PlatformUser, STATUS_BADGE } from "@/lib/platform";
 
 type Props = {
   plans: Plan[];
@@ -37,8 +38,9 @@ type Props = {
   activity: ActivityPage | null;
   suppliers: PlatformSupplier[];
   market: { summary: MarketSummary | null; settings: MarketSettings | null; orders: PlatformOrder[] };
+  books: PlatformBooks | null;
 };
-type Tab = "overview" | "companies" | "users" | "suppliers" | "market" | "plans" | "tsd" | "payments" | "activity";
+type Tab = "overview" | "companies" | "users" | "suppliers" | "market" | "plans" | "tsd" | "payments" | "books" | "activity";
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
   draft: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -209,7 +211,7 @@ function GrantForm({ org, plans, onDone }: { org: OrgRow; plans: Plan[]; onDone:
   );
 }
 
-export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd, overview, users, activity, suppliers, market }: Props) {
+export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd, overview, users, activity, suppliers, market, books }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview");
   const [statusFor, setStatusFor] = useState<string | null>(null);
@@ -271,6 +273,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd,
     ["plans", "Plans"],
     ["tsd", "TSD stock"],
     ["payments", "Payment messages"],
+    ["books", "Platform books"],
     ["activity", "Activity"],
   ];
 
@@ -304,6 +307,7 @@ export default function PlatformConsole({ plans, orgs: initialOrgs, events, tsd,
 
       {tab === "overview" && <PlatformOverview o={overview} onOpen={open} />}
       {tab === "users" && <UsersPanel initial={users} report={report} />}
+      {tab === "books" && <PlatformBooksPanel initial={books} report={report} />}
       {tab === "activity" && <ActivityPanel initial={activity} report={report} />}
       {tab === "suppliers" && <SuppliersAdminPanel initial={suppliers} report={report} />}
       {tab === "market" && <MarketAdminPanel summary={market.summary} settings={market.settings} orders={market.orders} report={report} />}

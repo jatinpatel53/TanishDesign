@@ -12,6 +12,7 @@ from app.accounting.gst_returns import router as gst_router
 from app.accounting.gstr2b import router as gstr2b_router
 from app.accounting.invoices import router as invoices_router
 from app.accounting.notes import router as notes_router
+from app.accounting.platform_api import router as platform_books_router
 from app.accounting.purchases import router as purchases_router
 from app.accounting.reports import router as acc_reports_router
 from app.accounting.router import router as accounting_router
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(notes_router)
     app.include_router(financials_router)
     app.include_router(gstr2b_router)
+    app.include_router(platform_books_router)
     app.include_router(gst_router)
     app.include_router(auth_router)
     app.include_router(tenancy_router)

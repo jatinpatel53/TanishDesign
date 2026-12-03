@@ -170,6 +170,10 @@ ACTIONS: frozenset[str] = frozenset(
         "accounting.gst_return_amending",
         "accounting.gstr2b_imported",
         "accounting.ims_action",
+        "platform.books_configured",
+        "platform.payments_posted",
+        "platform.revenue_recognised",
+        "platform.payout_recorded",
     }
 )
 

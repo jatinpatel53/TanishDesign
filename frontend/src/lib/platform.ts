@@ -60,3 +60,47 @@ export const STATUS_BADGE: Record<string, string> = {
 export function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Never";
 }
+
+export type AccountRef = { id: string; code: string; name: string };
+
+export type PlatformBooks = {
+  configured: boolean;
+  organization_id: string | null;
+  organization_name: string | null;
+  gst_registration: string | null;
+  gst_rate: string | null;
+  sac_code: string | null;
+  accounts: Record<string, AccountRef>;
+  bank_accounts: AccountRef[];
+  deferred_balance: string;
+  clearing_balance: string;
+  posted: number;
+  failed: number;
+  pending: number;
+  companies: { id: string; name: string; legal_name: string; gst_registration: string }[];
+};
+
+export type BooksPayment = {
+  payment_id: string;
+  company: string;
+  provider_payment_id: string;
+  amount: string;
+  currency_code: string;
+  status: string;
+  paid_at: string | null;
+  posting: "posted" | "failed" | "pending" | "not_posted";
+  invoice_id: string | null;
+  invoice_number: string | null;
+  error: string | null;
+  attempts: number;
+};
+
+export type BooksReconciliation = {
+  clearing_balance: string;
+  deferred_balance: string;
+  unrecognised: string;
+  failed: BooksPayment[];
+  refunds: BooksPayment[];
+  foreign_currency: BooksPayment[];
+  recent: BooksPayment[];
+};

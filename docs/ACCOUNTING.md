@@ -129,3 +129,29 @@ a guess. The calendar shows each period's returns and due dates (GSTR-1 11th, or
 
 Filing straight to the GST portal, e-invoice (IRN) and e-way bills go through a GST Suvidha Provider (GSP). That
 needs a contract and has a cost, so it needs the owner's approval. Until then, the app prepares the portal JSON.
+
+## Platform owner books (9.5, migration 0029)
+
+The platform's own accounts are kept in this app, in the books of one company the platform owner chooses (Platform
+console → Platform books). Only platform admins see these controls; the books are read and changed with the normal
+accounting screens by that company's owner. Set-up adds three system accounts to that company: 1250 Payment gateway
+clearing (bank), 2450 Subscription revenue received in advance (liability) and 4400 Subscription income.
+
+- **Every captured INR subscription payment is posted automatically**, after the payment webhook and on "Post now":
+  a GST invoice to the paying company (its legal name, GSTIN and state from its own books when it keeps them here,
+  otherwise unregistered with the platform's state as place of supply), with the chosen SAC code, crediting revenue
+  received in advance; and a receipt into gateway clearing allocated to it. The amount paid is the invoice total:
+  GST is carved out of it (taxable = amount × 100 / (100 + rate)), with any paisa difference on round-off. A platform
+  company that is not registered for regular GST issues bills of supply.
+- Posting is once per payment. A payment that cannot be posted (before the books start, locked period, GSTR-1
+  filed) is kept as failed with the reason and retried on each sync; a posting problem never fails the webhook.
+- **Revenue recognition**: each invoice's taxable value is earned day by day over the period the payment covers
+  (on the payment date when it has no period). "Recognise" up to a date posts one entry, Dr received in advance,
+  Cr Subscription income. Run it at each month end before closing.
+- **Gateway payouts**: Dr bank (amount paid in), Dr Bank charges (fees kept, including GST on fees), Cr gateway
+  clearing. Refused when more than the clearing account holds. Claim the input GST on fees with a journal.
+- **Reconciliation** lists every payment with its invoice, failures, refunds and foreign-currency payments.
+- Known gaps: refunds are listed but the credit note and the refund payment are entered by hand. Choose
+  Subscription income on the credit note: the invoice's revenue keeps being recognised over its period, so income
+  nets to zero once that period is recognised, though received in advance reads high until then. Foreign-currency
+  payments wait for multi-currency (9.6). The platform company can only be changed before any payment is posted.

@@ -94,8 +94,8 @@ One double-entry ledger underneath. **Check-in after 9.6.**
 | 9.2 | Basic: GST tax invoices from proposals/BOMs (CGST/SGST or IGST by place of supply, HSN), milestone invoices, receipts, expenses, supplier bills from purchase orders, customer/supplier balances and ageing, cash book, project profit, CSV export | **Done** |
 | 9.3 | Advanced books: chart of accounts editor, debit/credit notes, P&L, balance sheet, cash flow, day book, year-end close | **Done** |
 | 9.4 | GST return engine: GSTR-1, 1A, 3B, 2B and IMS matching, 9/9C, composition and QRMP, JSON export; GSP filing, e-invoice and e-way bill once a GSP is chosen (💳, needs approval) | **Done** except GSP filing, e-invoice and e-way bill (need approval) |
-| 9.5 | Platform owner books: subscription payments posted automatically, GST invoices to companies, deferred revenue, gateway reconciliation | Next |
-| 9.6 | Advanced compliance: TDS/TCS, bank statement import and reconciliation, multi-currency, fixed assets and depreciation, Tally XML export | |
+| 9.5 | Platform owner books: subscription payments posted automatically, GST invoices to companies, deferred revenue, gateway reconciliation | **Done** |
+| 9.6 | Advanced compliance: TDS/TCS, bank statement import and reconciliation, multi-currency, fixed assets and depreciation, Tally XML export | Next |
 
 ## Phase 8 — Hardening and launch (Gate F)
 **Changed by the owner on 2026-12-01 (ADR-0003):** self-host on the owner's PC behind a Cloudflare Tunnel instead

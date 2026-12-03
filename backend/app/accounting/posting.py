@@ -90,7 +90,7 @@ def post_invoice(
     db: Session,
     inv: SalesInvoice,
     lines: Sequence[SalesInvoiceLine],
-    by: uuid.UUID,
+    by: uuid.UUID | None,
     number: str,
 ) -> JournalEntry:
     org, proj = inv.organization_id, inv.project_id
@@ -169,7 +169,7 @@ def post_expense(db: Session, e: Expense, by: uuid.UUID) -> JournalEntry:
     )
 
 
-def post_settlement(db: Session, s: Settlement, party: str, by: uuid.UUID) -> JournalEntry:
+def post_settlement(db: Session, s: Settlement, party: str, by: uuid.UUID | None) -> JournalEntry:
     org = s.organization_id
     if s.direction == "in":
         jl = [

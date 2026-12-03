@@ -6,14 +6,14 @@ import { isPlatformAdmin, serverGet } from "@/lib/api";
 import type { OrgRow, PaymentEvent, Plan } from "@/lib/billing";
 import type { MarketSettings, MarketSummary, PlatformOrder, PlatformSupplier } from "@/lib/market";
 import type { PlatformTsd } from "@/lib/tsd";
-import type { ActivityPage, Overview, PlatformUser } from "@/lib/platform";
+import type { ActivityPage, Overview, PlatformBooks, PlatformUser } from "@/lib/platform";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Platform Control Center" };
 
 export default async function PlatformPage() {
   if (!(await isPlatformAdmin())) notFound();
-  const [plans, orgs, events, tsd, overview, users, activity, suppliers, summary, settings, orders] = await Promise.all([
+  const [plans, orgs, events, tsd, overview, users, activity, suppliers, summary, settings, orders, books] = await Promise.all([
     serverGet<Plan[]>("/platform/plans"),
     serverGet<OrgRow[]>("/platform/organizations"),
     serverGet<PaymentEvent[]>("/platform/payment-events"),
@@ -25,12 +25,13 @@ export default async function PlatformPage() {
     serverGet<MarketSummary>("/platform/market/summary"),
     serverGet<MarketSettings>("/platform/market/settings"),
     serverGet<PlatformOrder[]>("/platform/market/orders?limit=100"),
+    serverGet<PlatformBooks>("/platform/books"),
   ]);
   return (
     <>
       <PageHeader
         title="Tanish Solar Design — Platform Control Center"
-        description="Restricted controls for Tanish Solar Design's platform owner: companies, user accounts, marketplace suppliers and orders, plans and usage, TSD stock access, payments, and platform-wide activity."
+        description="Restricted controls for Tanish Solar Design's platform owner: companies, user accounts, marketplace suppliers and orders, plans and usage, TSD stock access, payments, the platform's own books, and platform-wide activity."
       />
       <PlatformConsole
         plans={plans ?? []}
@@ -42,6 +43,7 @@ export default async function PlatformPage() {
         activity={activity}
         suppliers={suppliers ?? []}
         market={{ summary, settings, orders: orders ?? [] }}
+        books={books}
       />
     </>
   );

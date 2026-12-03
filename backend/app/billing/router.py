@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.accounting import platform_books
 from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.auth.deps import DbDep, SettingsDep
@@ -259,6 +260,7 @@ def test_checkout(
     )
     raw = json.dumps(ev).encode()
     service.receive(db, provider, {"X-TSDC-Signature": provider.sign(raw, now)}, raw)
+    platform_books.sync_quietly(db)
     return billing_out(db, tenant.organization_id, manager=True, test_mode=True)
 
 
@@ -275,4 +277,6 @@ async def webhook(provider_name: str, request: Request, db: DbDep) -> dict[str, 
         res = service.receive(db, provider, dict(request.headers), body)
     except WebhookRejected as e:
         raise AppError(400, e.code, e.message) from e
+    if res.status != "duplicate":
+        platform_books.sync_quietly(db)
     return {"status": res.status, "event_id": res.event_id}
