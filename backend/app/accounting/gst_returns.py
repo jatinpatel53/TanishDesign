@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, status
@@ -31,13 +32,13 @@ from app.api.errors import AppError
 from app.api.schemas import StrictIn
 from app.audit import record
 from app.auth.deps import DbDep
-from app.db.models import AccountingSettings, GstReturn
+from app.db.models import AccountingSettings, Gstr2bDocument, GstReturn
 from app.tenancy.context import TenantContext, require_role
 
 router = APIRouter(prefix="/api/v1/accounting/gst", tags=["accounting"])
 
 BookDep = Annotated[TenantContext, Depends(require_role("owner", "admin"))]
-ReturnType = Literal["GSTR1", "GSTR1A", "GSTR3B", "CMP08"]
+ReturnType = Literal["GSTR1", "GSTR1A", "GSTR3B", "CMP08", "GSTR9", "GSTR9C"]
 Fy = Annotated[str, Query(pattern=r"^[0-9]{4}-[0-9]{2}$")]
 
 
@@ -103,6 +104,59 @@ def _json_file(body: dict[str, Any], name: str) -> Response:
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{name}.json"'},
     )
+
+
+def _itc_2b(db: Session, org: uuid.UUID, p: gstr.Period) -> dict[str, float] | None:
+    """Input credit available in the imported GSTR-2B statements of the period's months, not
+    rejected in IMS. None when none is imported. From July 2026 the portal limits GSTR-3B
+    credit to this."""
+    months = []
+    d = p.start
+    while d <= p.end:
+        months.append(f"{d.month:02d}{d.year}")
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    docs = list(
+        db.scalars(
+            select(Gstr2bDocument).where(
+                Gstr2bDocument.organization_id == org,
+                Gstr2bDocument.period.in_(months),
+                Gstr2bDocument.itc_available,
+                Gstr2bDocument.ims_action != "rejected",
+                Gstr2bDocument.reverse_charge.is_(False),
+            )
+        )
+    )
+    if not docs:
+        return None
+    t = {"iamt": gstr.ZERO, "camt": gstr.ZERO, "samt": gstr.ZERO}
+    for x in docs:
+        sign = -1 if x.doc_type == "credit_note" else 1
+        t["iamt"] += sign * x.igst
+        t["camt"] += sign * x.cgst
+        t["samt"] += sign * x.sgst
+    return {k: gstr.n(v) for k, v in t.items()}
+
+
+def _annual(db: Session, org: uuid.UUID, s: AccountingSettings, fy: str) -> dict[str, Any]:
+    p = gstr.fy_period(fy)
+    two_b = _itc_2b(db, org, p) or {}
+    itc = {"igst": two_b.get("iamt", 0.0), "cgst": two_b.get("camt", 0.0),
+           "sgst": two_b.get("samt", 0.0)}  # fmt: skip
+    paid = {"iamt": gstr.ZERO, "camt": gstr.ZERO, "samt": gstr.ZERO}
+    for r in db.scalars(
+        select(GstReturn).where(
+            GstReturn.organization_id == org,
+            GstReturn.return_type == "GSTR3B",
+            GstReturn.period_start >= p.start,
+            GstReturn.period_end <= p.end,
+        )
+    ):
+        pay = r.summary.get("payment", {})
+        for k in paid:
+            paid[k] += Decimal(str(pay.get("cash", {}).get(k, 0))) + Decimal(
+                str(pay.get("paid_by_credit", {}).get(k, 0))
+            )
+    return gstr.gstr9(db, org, s, fy, {k: Decimal(str(v)) for k, v in itc.items()}, paid)
 
 
 # ---------------------------------------------------------------- calendar
@@ -186,9 +240,11 @@ def get_gstr3b(
     out = gstr.gstr3b(db, org, s, p)
     if format == "json":
         return _json_file(out["json"], f"GSTR3B_{s.gstin}_{p.code}")
+    summary = out["payment"] | {"itc_2b": _itc_2b(db, org, p) if tiers.allowed(
+        tiers.tier_of(db, org), "gst.2b") else None}  # fmt: skip
     return Prepared(return_type="GSTR3B", period=p.code, start=p.start, end=p.end,
                     filed=_info(_filed(db, org, "GSTR3B", p.code)),
-                    summary=out["payment"], payload=out["json"])  # fmt: skip
+                    summary=summary, payload=out["json"])  # fmt: skip
 
 
 @router.get("/cmp08/{period}", response_model=None)
@@ -225,6 +281,36 @@ def get_gstr1a(
                     summary={"changed": changed}, payload=body)  # fmt: skip
 
 
+@router.get("/gstr9/{fy}", response_model=None)
+def get_gstr9(fy: str, tenant: BookDep, db: DbDep, format: Fmt = "view") -> Prepared | Response:  # noqa: A002, E501
+    """Annual return worksheet for the financial year, from the books, the imported GSTR-2B and
+    the filed GSTR-3Bs. Fill the portal's GSTR-9 from it."""
+    org = tenant.organization_id
+    tiers.require(db, org, "gst.annual")
+    s = _settings(db, org, need_filing=False)
+    p = gstr.fy_period(fy)
+    body = _annual(db, org, s, fy)
+    if format == "json":
+        return _json_file(body, f"GSTR9_worksheet_{s.gstin}_{fy}")
+    return Prepared(return_type="GSTR9", period=fy, start=p.start, end=p.end,
+                    filed=_info(_filed(db, org, "GSTR9", fy)), summary={},
+                    payload=body)  # fmt: skip
+
+
+@router.get("/gstr9c/{fy}", response_model=None)
+def get_gstr9c(fy: str, tenant: BookDep, db: DbDep, format: Fmt = "view") -> Prepared | Response:  # noqa: A002, E501
+    org = tenant.organization_id
+    tiers.require(db, org, "gst.annual")
+    s = _settings(db, org, need_filing=False)
+    p = gstr.fy_period(fy)
+    body = gstr.gstr9c(db, org, s, _annual(db, org, s, fy))
+    if format == "json":
+        return _json_file(body, f"GSTR9C_worksheet_{s.gstin}_{fy}")
+    return Prepared(return_type="GSTR9C", period=fy, start=p.start, end=p.end,
+                    filed=_info(_filed(db, org, "GSTR9C", fy)), summary={},
+                    payload=body)  # fmt: skip
+
+
 class FiledIn(StrictIn):
     arn: str | None = Field(default=None, pattern=r"^[A-Z0-9]{10,20}$")
     filed_on: date
@@ -249,9 +335,13 @@ def mark_filed(
     """Record that the return was filed on the portal. The prepared figures are frozen with it,
     and a GSTR-1 or CMP-08 locks the period's sales documents."""
     org = tenant.organization_id
-    tiers.require(db, org, "gst.amend" if return_type == "GSTR1A" else "gst.returns")
-    s = _settings(db, org, need_filing=return_type != "CMP08")
-    p = _period(s, return_type, period)
+    annual = return_type in ("GSTR9", "GSTR9C")
+    tiers.require(
+        db, org,
+        "gst.amend" if return_type == "GSTR1A" else "gst.annual" if annual else "gst.returns",
+    )  # fmt: skip
+    s = _settings(db, org, need_filing=return_type not in ("CMP08", "GSTR9", "GSTR9C"))
+    p = gstr.fy_period(period) if annual else _period(s, return_type, period)
     if body.filed_on < p.end + timedelta(days=1):
         raise AppError(422, "filed_before_period_end", "A return is filed after its period ends")
     if body.filed_on > date.today():
@@ -262,6 +352,12 @@ def mark_filed(
         snap = gstr.gstr3b(db, org, s, p)
     elif return_type == "CMP08":
         snap = gstr.cmp08(db, org, s, p)
+    elif return_type == "GSTR9":
+        snap = _annual(db, org, s, period)
+    elif return_type == "GSTR9C":
+        if _filed(db, org, "GSTR9", period) is None:
+            raise AppError(409, "gstr9_not_filed", "File GSTR-9 before GSTR-9C")
+        snap = gstr.gstr9c(db, org, s, _annual(db, org, s, period))
     else:
         g1 = _filed(db, org, "GSTR1", p.code)
         if g1 is None or g1.status != "amending":

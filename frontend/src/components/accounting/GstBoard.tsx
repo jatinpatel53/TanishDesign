@@ -51,7 +51,18 @@ export function GstSettings({ settings }: { settings: AccountingSettings }) {
   );
 }
 
-export function GstCalendarTable({ cal }: { cal: GstCalendar }) {
+function monthsOf(start: string, end: string): string[] {
+  const out: string[] = [];
+  let [y, m] = [Number(start.slice(0, 4)), Number(start.slice(5, 7))];
+  const last = end.slice(0, 7);
+  while (`${y}-${String(m).padStart(2, "0")}` <= last) {
+    out.push(`${String(m).padStart(2, "0")}${y}`);
+    [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
+  }
+  return out;
+}
+
+export function GstCalendarTable({ cal, with2b }: { cal: GstCalendar; with2b: boolean }) {
   const now = today();
   if (!cal.periods.length) return null;
   const types = [...new Set(cal.periods.flatMap((p) => Object.keys(p.returns)))] as GstReturnType[];
@@ -64,6 +75,7 @@ export function GstCalendarTable({ cal }: { cal: GstCalendar }) {
             {types.map((t) => (
               <th key={t}>{GST_RETURN_LABEL[t]}</th>
             ))}
+            {with2b && <th>GSTR-2B</th>}
           </tr>
         </thead>
         <tbody>
@@ -91,6 +103,17 @@ export function GstCalendarTable({ cal }: { cal: GstCalendar }) {
                   </td>
                 );
               })}
+              {with2b && (
+                <td className="text-sm">
+                  {monthsOf(p.start, p.end)
+                    .filter((code) => `${code.slice(2)}-${code.slice(0, 2)}` <= now.slice(0, 7))
+                    .map((code) => (
+                      <Link key={code} href={`/app/accounting/gst/2b/${code}`} className="link mr-2">
+                        {periodLabel(code)}
+                      </Link>
+                    ))}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

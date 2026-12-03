@@ -1436,3 +1436,27 @@ class GstReturn(Base):
     filed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
+
+
+class Gstr2bDocument(Base):
+    __tablename__ = "gstr2b_documents"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    period: Mapped[str] = mapped_column(Text)
+    supplier_gstin: Mapped[str] = mapped_column(Text)
+    supplier_name: Mapped[str | None] = mapped_column(Text)
+    doc_type: Mapped[str] = mapped_column(Text)
+    doc_number: Mapped[str] = mapped_column(Text)
+    doc_date: Mapped[date] = mapped_column(Date)
+    taxable: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    igst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    cgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    sgst: Mapped[Decimal] = mapped_column(Numeric(18, 2), server_default="0")
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    itc_available: Mapped[bool] = mapped_column(Boolean)
+    reverse_charge: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    bill_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    ims_action: Mapped[str] = mapped_column(Text, server_default="pending")
+    ims_reason: Mapped[str | None] = mapped_column(Text)
+    imported_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()

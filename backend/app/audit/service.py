@@ -168,6 +168,8 @@ ACTIONS: frozenset[str] = frozenset(
         "accounting.year_reopened",
         "accounting.gst_return_filed",
         "accounting.gst_return_amending",
+        "accounting.gstr2b_imported",
+        "accounting.ims_action",
     }
 )
 

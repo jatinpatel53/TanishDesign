@@ -11,7 +11,50 @@ import { requireBooks } from "@/lib/accounting-server";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "GST return" };
 
-const PATH: Record<GstReturnType, string> = { GSTR1: "gstr1", GSTR1A: "gstr1a", GSTR3B: "gstr3b", CMP08: "cmp08" };
+const PATH: Record<GstReturnType, string> = { GSTR1: "gstr1", GSTR1A: "gstr1a", GSTR3B: "gstr3b", CMP08: "cmp08", GSTR9: "gstr9", GSTR9C: "gstr9c" };
+const ANNUAL = new Set<GstReturnType>(["GSTR9", "GSTR9C"]);
+
+const LABELS: Record<string, string> = {
+  table4: "4. Outward supplies on which tax is payable",
+  table5: "5. Outward supplies with no tax payable",
+  table6: "6. Input credit availed",
+  table7: "7. Input credit reversed",
+  table8: "8. Input credit as per GSTR-2B",
+  table9: "9. Tax paid",
+  turnover: "Turnover",
+  tax: "Output tax",
+  itc: "Input credit",
+};
+
+function Worksheet({ payload }: { payload: Record<string, unknown> }) {
+  const sections = Object.entries(payload).filter(([k, v]) => k in LABELS && v && typeof v === "object");
+  return (
+    <div className="space-y-4">
+      {sections.map(([k, v]) => (
+        <div key={k} className="card overflow-x-auto">
+          <h3 className="px-4 pt-4 font-semibold text-slate-900">{LABELS[k]}</h3>
+          <table className="data-table">
+            <tbody>
+              {Object.entries(v as Record<string, unknown>).map(([row, val]) => (
+                <tr key={row}>
+                  <td className="text-slate-600">{row.replaceAll("_", " ")}</td>
+                  <td className="text-right tabular-nums">
+                    {typeof val === "object" && val
+                      ? Object.entries(val as Record<string, number>)
+                          .map(([h, n]) => `${h.replace("amt", "").replace("txval", "taxable").toUpperCase()} ${moneyAlways(n)}`)
+                          .join(" · ")
+                      : moneyAlways(Number(val))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {typeof payload.note === "string" && <p className="hint">{payload.note}</p>}
+    </div>
+  );
+}
 type Totals = { count: number; txval: number; iamt: number; camt: number; samt: number };
 type Heads = Record<"iamt" | "camt" | "samt", number>;
 
@@ -88,6 +131,14 @@ function Gstr3bSummary({ p }: { p: GstPrepared }) {
   return (
     <div className="space-y-2">
       <p className="text-sm text-slate-600">Taxable outward supplies ₹ {m(sup.txval)}. Credit is set off in the Rule 88A order: IGST credit first.</p>
+      {p.summary.itc_2b ? (
+        <p className="text-sm text-slate-600">
+          Credit available in GSTR-2B: IGST {m((p.summary.itc_2b as Heads).iamt)} · CGST {m((p.summary.itc_2b as Heads).camt)} · SGST {m((p.summary.itc_2b as Heads).samt)}.{" "}
+          <Link className="link" href={`/app/accounting/gst/2b/${p.period}`}>
+            Matching
+          </Link>
+        </p>
+      ) : null}
       <div className="card overflow-x-auto">
         <table className="data-table">
           <thead>
@@ -116,8 +167,9 @@ function Gstr3bSummary({ p }: { p: GstPrepared }) {
 
 export default async function GstReturnPage({ params }: { params: Promise<{ type: string; period: string }> }) {
   const { type, period } = await params;
-  if (!(type in PATH) || !/^\d{6}$/.test(period)) notFound();
+  if (!(type in PATH)) notFound();
   const t = type as GstReturnType;
+  if (!(ANNUAL.has(t) ? /^\d{4}-\d{2}$/ : /^\d{6}$/).test(period)) notFound();
   const { status } = await requireBooks(`/app/accounting/gst/${t}/${period}`);
   const p = await serverGet<GstPrepared>(`/accounting/gst/${PATH[t]}/${period}`);
   const canAmend = !!status.features["gst.amend"];
@@ -170,6 +222,7 @@ export default async function GstReturnPage({ params }: { params: Promise<{ type
             </div>
           )}
           {t === "GSTR3B" && <Gstr3bSummary p={p} />}
+          {ANNUAL.has(t) && <Worksheet payload={p.payload} />}
           {t === "CMP08" && (
             <div className="card card-body text-sm">
               Turnover ₹ {m((p.payload.outward as Record<string, number>).txval)} at {String(p.payload.rate)}%: tax payable ₹ {m(p.summary.tax_payable)} (half CGST, half SGST).

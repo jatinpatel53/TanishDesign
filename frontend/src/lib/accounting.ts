@@ -322,8 +322,8 @@ export type CashFlow = {
 export type YearClose = { fiscal_year: string; period_end: string; journal_entry_id: string | null; journal_number: string | null; profit: string; created_at: string };
 export type YearCloseStatus = { closed: YearClose[]; next_to_close: string | null; lock_date: string | null };
 
-export type GstReturnType = "GSTR1" | "GSTR1A" | "GSTR3B" | "CMP08";
-export const GST_RETURN_LABEL: Record<GstReturnType, string> = { GSTR1: "GSTR-1", GSTR1A: "GSTR-1A", GSTR3B: "GSTR-3B", CMP08: "CMP-08" };
+export type GstReturnType = "GSTR1" | "GSTR1A" | "GSTR3B" | "CMP08" | "GSTR9" | "GSTR9C";
+export const GST_RETURN_LABEL: Record<GstReturnType, string> = { GSTR1: "GSTR-1", GSTR1A: "GSTR-1A", GSTR3B: "GSTR-3B", CMP08: "CMP-08", GSTR9: "GSTR-9", GSTR9C: "GSTR-9C" };
 export type FiledInfo = { status: "filed" | "amending"; arn: string | null; filed_on: string; updated_at: string };
 export type GstCalendar = {
   fiscal_year: string;
@@ -340,4 +340,35 @@ export type GstPrepared = {
   summary: Record<string, unknown>;
   payload: Record<string, unknown>;
 };
-export const periodLabel = (code: string) => new Date(Number(code.slice(2)), Number(code.slice(0, 2)) - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+export type Gstr2bDoc = {
+  id: string;
+  supplier_gstin: string;
+  supplier_name: string | null;
+  doc_type: "invoice" | "credit_note" | "debit_note";
+  doc_number: string;
+  doc_date: string;
+  taxable: string;
+  igst: string;
+  cgst: string;
+  sgst: string;
+  total: string;
+  itc_available: boolean;
+  reverse_charge: boolean;
+  ims_action: "pending" | "accepted" | "rejected";
+  ims_reason: string | null;
+  bill_id: string | null;
+  bill_number: string | null;
+  status: "matched" | "mismatch" | "missing_in_books" | "note";
+  differences: Record<string, string>;
+};
+type Heads = { igst: string; cgst: string; sgst: string };
+export type Gstr2bRecon = {
+  period: string;
+  imported: boolean;
+  documents: Gstr2bDoc[];
+  missing_in_2b: { bill_id: string; number: string; supplier_name: string; supplier_gstin: string | null; supplier_invoice_number: string; bill_date: string; igst: string; cgst: string; sgst: string }[];
+  counts: Record<string, number>;
+  itc_2b: Heads;
+  itc_books: Heads;
+};
+export const periodLabel = (code: string) => /^\d{4}-\d{2}$/.test(code) ? `FY ${code}` : new Date(Number(code.slice(2)), Number(code.slice(0, 2)) - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" });

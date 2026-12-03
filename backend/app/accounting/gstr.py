@@ -35,6 +35,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.accounting import ledger
 from app.api.errors import AppError
 from app.db.models import (
     AccountingSettings,
@@ -649,4 +650,135 @@ def cmp08(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dict
         "outward": {"txval": n(turnover), "camt": n(half), "samt": n(half), "iamt": 0.0},
         "rate": float(s.composition_rate),
         "tax_payable": n(half * 2),
+    }
+
+
+# ---------------------------------------------------------------- GSTR-9 and GSTR-9C
+def fy_period(fy: str) -> Period:
+    y = int(fy[:4])
+    if f"{y}-{(y + 1) % 100:02d}" != fy:
+        raise AppError(422, "invalid_fiscal_year", "Write the financial year like 2025-26")
+    return Period(fy, date(y, 4, 1), date(y + 1, 3, 31))
+
+
+def _sum_items(docs: list[dict[str, Any]]) -> dict[str, Decimal]:
+    t = {"txval": ZERO, "iamt": ZERO, "camt": ZERO, "samt": ZERO}
+    for d in docs:
+        for it in d["itms"]:
+            for k in t:
+                t[k] += Decimal(str(it["itm_det"][k]))
+    return t
+
+
+def gstr9(
+    db: Session, org: uuid.UUID, s: AccountingSettings, fy: str, itc_2b: dict[str, Decimal],
+    paid: dict[str, Decimal],
+) -> dict[str, Any]:  # fmt: skip
+    """Annual return worksheet: the year's outward supplies (Table 4, 5), input credit (6, 7, 8),
+    tax paid through GSTR-3B (9) and the HSN summary of outward supplies (17)."""
+    p = fy_period(fy)
+    g1 = gstr1(db, org, s, p)
+    g3 = gstr3b(db, org, s, p)["json"]
+    b2b = _sum_items([d for g in g1.get("b2b", []) for d in g["inv"]])
+    b2c = _sum_items([d for g in g1.get("b2cl", []) for d in g["inv"]])
+    for r in g1.get("b2cs", []):
+        for k in b2c:
+            b2c[k] += Decimal(str(r[k]))
+    cn = _sum_items([d for g in g1.get("cdnr", []) for d in g["nt"]] + list(g1.get("cdnur", [])))
+    total = {k: b2b[k] + b2c[k] - cn[k] for k in b2b}
+    nil = sum((Decimal(str(r["nil_amt"])) for r in g1.get("nil", {}).get("inv", [])), ZERO)
+    itc = g3["itc_elg"]
+    avl = {k: Decimal(str(itc["itc_avl"][-1][k])) for k in ("iamt", "camt", "samt")}
+    rev = {k: Decimal(str(itc["itc_rev"][-1][k])) for k in ("iamt", "camt", "samt")}
+    net = {k: avl[k] - rev[k] for k in avl}
+    two_b = {"iamt": itc_2b.get("igst", ZERO), "camt": itc_2b.get("cgst", ZERO),
+             "samt": itc_2b.get("sgst", ZERO)}  # fmt: skip
+    hsn: dict[tuple[str, str, float], dict[str, float]] = {}
+    for row in g1.get("hsn", {}).get("hsn_b2b", []) + g1.get("hsn", {}).get("hsn_b2c", []):
+        key = (row["hsn_sc"], row["uqc"], row["rt"])
+        h = hsn.setdefault(key, {"qty": 0.0, "txval": 0.0, "iamt": 0.0, "camt": 0.0,
+                                 "samt": 0.0})  # fmt: skip
+        for k in h:
+            h[k] = round(h[k] + row[k], 2)
+
+    def f(t: dict[str, Decimal]) -> dict[str, float]:
+        return {k: n(v) for k, v in t.items()}
+
+    return {
+        "gstin": s.gstin,
+        "fy": fy,
+        "table4": {
+            "4A_b2c": f(b2c),
+            "4B_b2b": f(b2b),
+            "4I_credit_notes": f(cn),
+            "4N_total": f(total),
+        },  # fmt: skip
+        "table5": {"5D_nil_rated": n(nil), "5N_total": n(total["txval"] + nil)},
+        "table6": {"6B_inputs_and_services": f(avl)},
+        "table7": {"7H_reversed": f(rev)},
+        "table8": {
+            "8A_as_per_2b": f(two_b),
+            "8B_as_per_books": f(net),
+            "8D_difference": f({k: two_b[k] - net[k] for k in net}),
+        },  # fmt: skip
+        "table9": {
+            "payable": f({k: total[k] for k in ("iamt", "camt", "samt")}),
+            "paid_through_3b": f(paid),
+        },  # fmt: skip
+        "table17": [{"hsn_sc": h, "uqc": u, "rt": rt} | v for (h, u, rt), v in sorted(hsn.items())],
+    }
+
+
+def gstr9c(
+    db: Session, org: uuid.UUID, s: AccountingSettings, g9: dict[str, Any]
+) -> dict[str, Any]:
+    """Reconciliation statement (self-certified): turnover, tax and input credit in the books
+    against the annual return, with the differences to explain."""
+    p = fy_period(g9["fy"])
+    rows = ledger.balances(db, org, as_of=p.end, since=p.start, exclude_closing=True)
+    turnover = sum(
+        (r.balance for r in rows
+         if r.account.type == "income" and r.account.group_name == "Revenue from operations"),
+        ZERO,
+    )  # fmt: skip
+    keys = {"output_igst": "iamt", "output_cgst": "camt", "output_sgst": "samt",
+            "input_igst": "iamt", "input_cgst": "camt", "input_sgst": "samt"}  # fmt: skip
+    out_tax = {"iamt": ZERO, "camt": ZERO, "samt": ZERO}
+    in_tax = {"iamt": ZERO, "camt": ZERO, "samt": ZERO}
+    for r in rows:
+        k = keys.get(r.account.system_key or "")
+        if k is None:
+            continue
+        if r.account.system_key and r.account.system_key.startswith("output"):
+            out_tax[k] += r.credit - r.debit
+        else:
+            in_tax[k] += r.debit - r.credit
+    declared = Decimal(str(g9["table5"]["5N_total"]))
+    tax_ret = {k: Decimal(str(v)) for k, v in g9["table9"]["payable"].items()}
+    itc_ret = {k: Decimal(str(v)) for k, v in g9["table8"]["8B_as_per_books"].items()}
+
+    def f(t: dict[str, Decimal]) -> dict[str, float]:
+        return {k: n(v) for k, v in t.items()}
+
+    return {
+        "gstin": s.gstin,
+        "fy": g9["fy"],
+        "turnover": {
+            "books": n(turnover),
+            "gstr9": n(declared),
+            "difference": n(turnover - declared),
+        },  # fmt: skip
+        "tax": {
+            "books": f(out_tax),
+            "gstr9": f(tax_ret),
+            "difference": f({k: out_tax[k] - tax_ret[k] for k in out_tax}),
+        },  # fmt: skip
+        "itc": {
+            "books": f(in_tax),
+            "gstr9": f(itc_ret),
+            "difference": f({k: in_tax[k] - itc_ret[k] for k in in_tax}),
+        },  # fmt: skip
+        "note": "Differences come from entries posted outside invoices, bills, expenses and "
+        "notes (manual journals, opening balances), from bills recorded late, or from "
+        "income booked to other revenue accounts.",
     }

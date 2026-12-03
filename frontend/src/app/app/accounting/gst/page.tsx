@@ -16,7 +16,8 @@ function fyOf(d = new Date()): string {
 }
 
 export default async function GstPage({ searchParams }: { searchParams: Promise<{ fy?: string }> }) {
-  await requireBooks("/app/accounting/gst");
+  const { status } = await requireBooks("/app/accounting/gst");
+  const advanced = !!status.features["gst.2b"];
   const sp = await searchParams;
   const fy = sp.fy && /^\d{4}-\d{2}$/.test(sp.fy) ? sp.fy : fyOf();
   const [settings, cal] = await Promise.all([serverGet<AccountingSettings>("/accounting/settings"), serverGet<GstCalendar>(`/accounting/gst/calendar?fy=${fy}`)]);
@@ -45,7 +46,19 @@ export default async function GstPage({ searchParams }: { searchParams: Promise<
                   {label(y + 1)} →
                 </Link>
               </div>
-              <GstCalendarTable cal={cal} />
+              <GstCalendarTable cal={cal} with2b={advanced && settings.gst_registration === "regular"} />
+              {advanced && settings.gst_registration === "regular" && (
+                <div className="card card-body flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-semibold">Annual return for {fy}</span>
+                  <Link className="btn btn-secondary btn-sm" href={`/app/accounting/gst/GSTR9/${fy}`}>
+                    GSTR-9
+                  </Link>
+                  <Link className="btn btn-secondary btn-sm" href={`/app/accounting/gst/GSTR9C/${fy}`}>
+                    GSTR-9C
+                  </Link>
+                  <span className="text-slate-500">Worksheets from your books, GSTR-2B and filed GSTR-3Bs, to fill on the portal.</span>
+                </div>
+              )}
             </>
           )}
         </div>

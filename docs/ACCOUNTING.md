@@ -114,6 +114,14 @@ a guess. The calendar shows each period's returns and due dates (GSTR-1 11th, or
   dated in its period (409 `gst_period_filed`): correct them with a credit note in an open period.
 - **GSTR-1A** (Advanced): reopen a filed GSTR-1 once, before the period's GSTR-3B is filed; the app lists the
   documents added or changed since the filed GSTR-1; recording GSTR-1A as filed locks the period again.
+- **GSTR-2B and IMS** (Advanced, migration 0028): upload the month's GSTR-2B JSON from the portal. Each supplier
+  document is matched to a bill by supplier GSTIN and invoice number (ignoring case, spaces, slashes and dashes):
+  matched, amounts differ (over Rs 1), not in books, or a bill with credit claimed that is not in 2B. Accept,
+  reject (with a reason) or keep pending per document, to take on the portal's IMS. Uploading again updates amounts
+  and keeps the actions. GSTR-3B shows the credit available in 2B next to the credit in the books.
+- **GSTR-9 and GSTR-9C** (Advanced): worksheets for the financial year (Tables 4, 5, 6, 7, 8, 9 and 17 HSN) from
+  the books, imported 2B and filed GSTR-3Bs, and the reconciliation of turnover, output tax and input credit in the
+  books against GSTR-9. Fill the portal forms from them; GSTR-9C can be recorded only after GSTR-9.
 - Known gaps: nil, exempt and non-GST supplies are all reported as nil-rated; advances (Table 11) and reverse
   charge are not reported yet; credit for late bills follows the bill date.
 
