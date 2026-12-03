@@ -168,6 +168,12 @@ def record_note(body: NoteIn, tenant: BookDep, db: DbDep) -> NoteOut:
             raise AppError(422, "invoice_not_found", "Invoice not found")
         if inv.status != "issued":
             raise AppError(409, "invoice_not_issued", "A credit note needs an issued invoice")
+        if inv.currency_code != "INR":
+            raise AppError(
+                409,
+                "foreign_invoice_note",
+                "Credit notes on foreign-currency invoices are not supported yet; use a journal",
+            )
         sales_locked(db, org, body.note_date)
         if body.note_date < inv.invoice_date:
             raise AppError(422, "note_before_document", "The note is dated before the invoice")

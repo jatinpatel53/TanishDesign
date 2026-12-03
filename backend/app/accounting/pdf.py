@@ -97,7 +97,13 @@ def render_invoice(
     if inv.due_date:
         meta.append(Paragraph(f"Due: {inv.due_date.strftime('%d %b %Y')}", st["body"]))
     pos = gst.STATE_NAMES.get(inv.place_of_supply, inv.place_of_supply)
+    if inv.place_of_supply == "97":
+        pos = "Outside India (export)"
     meta.append(Paragraph(f"Place of supply: {pos} ({inv.place_of_supply})", st["body"]))
+    if inv.place_of_supply == "97":
+        lut = f" under LUT {inv.export_lut}" if inv.export_lut else ""
+        what = "with payment of IGST" if inv.igst else f"without payment of IGST{lut}"
+        meta.append(Paragraph(f"Supply meant for export {what}", st["body"]))
     head_left: list[Any] = ([_Logo(brand.logo, 14 * mm)] if brand.logo else []) + seller
     story: list[Any] = [
         Table(
@@ -162,6 +168,9 @@ def render_invoice(
     if inv.round_off:
         tot.append(["Round off", _m(inv.round_off)])
     tot.append(["Total (INR)", _m(inv.total)])
+    if inv.currency_code != "INR" and inv.foreign_total is not None:
+        tot.append([f"Total ({inv.currency_code})", _m(inv.foreign_total)])
+        tot.append([f"Rate (INR per {inv.currency_code})", f"{inv.exchange_rate}"])
     tt = Table(tot, colWidths=[40 * mm, 30 * mm], hAlign="RIGHT")
     tt.setStyle(TableStyle([
         ("ALIGN", (1, 0), (1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 8.5),

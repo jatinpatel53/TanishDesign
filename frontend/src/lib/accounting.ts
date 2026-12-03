@@ -141,6 +141,11 @@ export type Invoice = {
   notes: string | null;
   cancel_reason: string | null;
   lines: InvoiceLine[] | null;
+  currency_code: string;
+  exchange_rate: string | null;
+  foreign_total: string | null;
+  foreign_balance: string | null;
+  export_lut: string | null;
 };
 
 export type Bill = {
@@ -504,3 +509,6 @@ export type TdsRegister = {
   deposited_total: string;
   suffered_total: string;
 };
+
+/** Currencies offered for export invoices. */
+export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "AUD", "CAD", "JPY", "SAR"];

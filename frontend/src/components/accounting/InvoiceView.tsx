@@ -12,7 +12,9 @@ import { apiCall, apiPost, describeError } from "@/lib/client";
 const stateName = (code: string) => GST_STATES.find(([c]) => c === code)?.[1] ?? code;
 
 function ReceiptForm({ inv, accounts, onDone }: { inv: Invoice; accounts: Account[]; onDone: () => void }) {
-  const [amount, setAmount] = useState(inv.balance);
+  const foreign = inv.currency_code !== "INR";
+  const [amount, setAmount] = useState(foreign ? (inv.foreign_balance ?? "") : inv.balance);
+  const [rate, setRate] = useState(inv.exchange_rate ?? "");
   const [date, setDate] = useState(today());
   const [mode, setMode] = useState("bank_transfer");
   const [account, setAccount] = useState(accounts.find((a) => a.kind === "bank")?.id ?? accounts[0]?.id ?? "");
@@ -23,7 +25,17 @@ function ReceiptForm({ inv, accounts, onDone }: { inv: Invoice; accounts: Accoun
     e.preventDefault();
     setBusy(true);
     const toInvoice = Math.min(Number(amount), Number(inv.balance)).toFixed(2);
-    const r = await apiPost<Settlement>("/accounting/receipts", {
+    const r = foreign
+      ? await apiPost<Settlement>("/accounting/receipts/foreign", {
+          invoice_id: inv.id,
+          settle_date: date,
+          foreign_amount: amount,
+          exchange_rate: rate,
+          account_id: account,
+          mode: mode === "bank_transfer" || mode === "card" ? mode : "other",
+          reference: reference.trim() || null,
+        })
+      : await apiPost<Settlement>("/accounting/receipts", {
       party_id: inv.customer_id,
       settle_date: date,
       amount,
@@ -39,12 +51,22 @@ function ReceiptForm({ inv, accounts, onDone }: { inv: Invoice; accounts: Accoun
   return (
     <form onSubmit={submit} className="card card-body space-y-3" aria-label="Record a receipt">
       <h2 className="section-title">Record a receipt</h2>
-      <p className="hint">Anything above the balance is kept as an advance from the customer.</p>
+      <p className="hint">
+        {foreign
+          ? `Enter what the customer paid in ${inv.currency_code} and the rate the bank gave you. The difference from the invoice's rate is posted as an exchange gain or loss.`
+          : "Anything above the balance is kept as an advance from the customer."}
+      </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="field">
-          <span className="label">Amount (₹)</span>
+          <span className="label">Amount ({foreign ? inv.currency_code : "₹"})</span>
           <input className="input" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
+        {foreign && (
+          <label className="field">
+            <span className="label">Rate received (₹ per {inv.currency_code})</span>
+            <input className="input" inputMode="decimal" required value={rate} onChange={(e) => setRate(e.target.value)} />
+          </label>
+        )}
         <label className="field">
           <span className="label">Date</span>
           <input className="input" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
@@ -230,6 +252,16 @@ export default function InvoiceView({
             {inv.status === "issued" && (
               <>
                 <div className="flex justify-between"><dt>Received</dt><dd>{moneyAlways(inv.paid)}</dd></div>
+                {inv.currency_code !== "INR" && (
+                  <div className="flex justify-between">
+                    <dt>
+                      In {inv.currency_code} at {inv.exchange_rate}
+                    </dt>
+                    <dd>
+                      {inv.foreign_total} total, {inv.foreign_balance} due
+                    </dd>
+                  </div>
+                )}
                 {Number(inv.credited) > 0 && <div className="flex justify-between"><dt>Credit notes</dt><dd>{moneyAlways(inv.credited)}</dd></div>}
                 <div className="flex justify-between font-semibold"><dt>Balance</dt><dd>{moneyAlways(inv.balance)}</dd></div>
               </>

@@ -69,6 +69,10 @@ class InvoiceIn(StrictIn):
     billing_address: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=2000)
     lines: list[LineIn] = Field(min_length=1, max_length=200)
+    # Export invoices only: prices are in this currency, converted at exchange_rate.
+    currency_code: str = Field(default="INR", pattern=r"^[A-Z]{3}$")
+    exchange_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=6)
+    export_lut: str | None = Field(default=None, max_length=40)
 
 
 class FromBomIn(StrictIn):
@@ -98,6 +102,7 @@ class LineOut(BaseModel):
     cgst: Decimal
     sgst: Decimal
     igst: Decimal
+    foreign_unit_price: Decimal | None = None
     account_id: uuid.UUID
 
 
@@ -132,6 +137,11 @@ class InvoiceOut(BaseModel):
     issued_at: datetime | None
     cancelled_at: datetime | None
     created_at: datetime
+    currency_code: str = "INR"
+    exchange_rate: Decimal | None = None
+    foreign_total: Decimal | None = None
+    foreign_balance: Decimal | None = None
+    export_lut: str | None = None
     lines: list[LineOut] | None = None
 
 
@@ -157,6 +167,10 @@ def invoice_out(db: Session, inv: SalesInvoice, *, with_lines: bool) -> InvoiceO
         balance=inv.total - paid - credit if live else Decimal(0),
         payment_status=payment_status(inv, paid + credit),
     )
+    if inv.currency_code != "INR" and inv.foreign_total is not None:
+        out.foreign_balance = (
+            inv.foreign_total - posting.foreign_received(db, inv.id) if live else Decimal(0)
+        )
     if with_lines:
         out.lines = [LineOut.model_validate(ln, from_attributes=True) for ln in _lines(db, inv.id)]
     return out
@@ -237,6 +251,7 @@ def _fill(
     sales = ledger.system_account(db, org, "sales").id
     rows: list[SalesInvoiceLine] = []
     taxes = []
+    foreign = Decimal(0)
     for i, ln in enumerate(lines, start=1):
         rate = gst.check_rate(ln.gst_rate)
         if inv.kind == "bill_of_supply" and rate:
@@ -248,8 +263,14 @@ def _fill(
         acct = ln.account_id or sales
         if ln.account_id:
             posting.check_account(db, org, acct, types=("income",), label="income account")
-        taxable = gst.money(ln.quantity * ln.unit_price * (100 - ln.discount_percent) / 100)
+        price = ln.unit_price
+        if inv.exchange_rate is not None:
+            price = gst.money(ln.unit_price * inv.exchange_rate)
+            foreign += ln.quantity * ln.unit_price * (100 - ln.discount_percent) / 100
+        taxable = gst.money(ln.quantity * price * (100 - ln.discount_percent) / 100)
         t = gst.line_tax(taxable, rate, inv.supply_type)
+        if inv.exchange_rate is not None:
+            foreign += t.tax / inv.exchange_rate
         taxes.append(t)
         rows.append(
             SalesInvoiceLine(
@@ -259,7 +280,8 @@ def _fill(
                 hsn_sac=ln.hsn_sac,
                 quantity=ln.quantity,
                 unit_code=ln.unit_code,
-                unit_price=ln.unit_price,
+                unit_price=price,
+                foreign_unit_price=ln.unit_price if inv.exchange_rate is not None else None,
                 discount_percent=ln.discount_percent,
                 taxable_value=t.taxable,
                 gst_rate=rate,
@@ -269,7 +291,9 @@ def _fill(
                 account_id=acct,
             )
         )
-    tot = gst.totals(taxes)
+    # Foreign-currency invoices are not rounded to the rupee: the customer pays the foreign total.
+    tot = gst.totals(taxes, round_to_rupee=inv.exchange_rate is None)
+    inv.foreign_total = gst.money(foreign) if inv.exchange_rate is not None else None
     inv.subtotal, inv.cgst, inv.sgst, inv.igst = tot.subtotal, tot.cgst, tot.sgst, tot.igst
     inv.round_off, inv.total = tot.round_off, tot.total
     return rows
@@ -296,7 +320,22 @@ def _save_draft(db: Session, inv: SalesInvoice, body: InvoiceIn, s: AccountingSe
     inv.invoice_date = body.invoice_date
     inv.due_date = body.due_date
     inv.notes = body.notes
-    inv.place_of_supply = _place(s, c, site, body.place_of_supply)
+    pos = body.place_of_supply
+    if body.currency_code == "INR":
+        if body.exchange_rate is not None:
+            raise AppError(422, "rate_for_inr", "An exchange rate is only for a foreign currency")
+        inv.currency_code, inv.exchange_rate, inv.export_lut = "INR", None, None
+    else:
+        if body.exchange_rate is None:
+            raise AppError(422, "exchange_rate_required", "Give the exchange rate in rupees")
+        if body.place_of_supply not in (None, "97"):
+            raise AppError(
+                422, "foreign_currency_export_only", "Foreign currency is only for exports"
+            )
+        pos = "97"
+        inv.currency_code, inv.exchange_rate = body.currency_code, body.exchange_rate
+        inv.export_lut = body.export_lut
+    inv.place_of_supply = _place(s, c, site, pos)
     rows = _fill(db, inv, s, body.lines)
     if inv.id is None:
         db.add(inv)
@@ -450,7 +489,9 @@ def issue_invoice(invoice_id: uuid.UUID, tenant: IssueDep, db: DbDep) -> Invoice
             hsn_sac=ln.hsn_sac,
             quantity=ln.quantity,
             unit_code=ln.unit_code,
-            unit_price=ln.unit_price,
+            unit_price=ln.foreign_unit_price
+            if inv.exchange_rate is not None and ln.foreign_unit_price is not None
+            else ln.unit_price,
             discount_percent=ln.discount_percent,
             gst_rate=ln.gst_rate,
             account_id=ln.account_id,

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import Icon from "@/components/ui/Icon";
-import { GST_RATES, GST_STATES, type Invoice, PAY_STATUS, moneyAlways, today } from "@/lib/accounting";
+import { CURRENCIES, GST_RATES, GST_STATES, type Invoice, PAY_STATUS, moneyAlways, today } from "@/lib/accounting";
 import { apiPost, describeError } from "@/lib/client";
 
 type Option = { id: string; name: string };
@@ -25,6 +25,9 @@ function NewInvoiceForm({ customers, projects, gstFree, onCancel }: { customers:
   const [date, setDate] = useState(today());
   const [due, setDue] = useState("");
   const [pos, setPos] = useState("");
+  const [currency, setCurrency] = useState("INR");
+  const [rate, setRate] = useState("");
+  const [lut, setLut] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<LineDraft[]>([{ ...blank(), gst_rate: gstFree ? "0" : "18" }]);
   const [busy, setBusy] = useState(false);
@@ -41,7 +44,8 @@ function NewInvoiceForm({ customers, projects, gstFree, onCancel }: { customers:
       project_id: project || null,
       invoice_date: date,
       due_date: due || null,
-      place_of_supply: pos || null,
+      place_of_supply: currency === "INR" ? pos || null : null,
+      ...(currency === "INR" ? {} : { currency_code: currency, exchange_rate: rate, export_lut: lut.trim() || null }),
       notes: notes.trim() || null,
       lines: lines.map((l) => ({
         description: l.description.trim(),
@@ -100,10 +104,33 @@ function NewInvoiceForm({ customers, projects, gstFree, onCancel }: { customers:
             Due date
             <input type="date" value={due} min={date} onChange={(e) => setDue(e.target.value)} className="input" />
           </label>
-          <label className="field-label lg:col-span-2">
+          <label className="field-label">
+            Currency
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="input">
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c === "INR" ? "INR (rupees)" : `${c} (export)`}
+                </option>
+              ))}
+            </select>
+          </label>
+          {currency !== "INR" && (
+            <>
+              <label className="field-label">
+                Rate (₹ per {currency})
+                <input required inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} className="input" />
+              </label>
+              <label className="field-label">
+                LUT reference (exports without IGST)
+                <input maxLength={40} value={lut} onChange={(e) => setLut(e.target.value)} className="input" />
+              </label>
+            </>
+          )}
+          <label className={`field-label lg:col-span-2 ${currency !== "INR" ? "hidden" : ""}`}>
             Place of supply
             <select value={pos} onChange={(e) => setPos(e.target.value)} className="input">
               <option value="">Automatic (customer GSTIN, site or your state)</option>
+              <option value="97">97 · Outside India (export in rupees)</option>
               {GST_STATES.map(([c, n]) => (
                 <option key={c} value={c}>
                   {c} · {n}

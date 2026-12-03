@@ -124,6 +124,9 @@ def _uqc(unit: str | None, hsn: str | None) -> str:
     return UQC.get((unit or "").lower(), "OTH")
 
 
+EXPORT_POS = "97"  # place of supply for exports (other territory)
+
+
 def _class(inv: SalesInvoice) -> str:
     if inv.customer_gstin:
         return "b2b"
@@ -240,6 +243,7 @@ def gstr1(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dict
     b2cl: dict[str, list[dict[str, Any]]] = defaultdict(list)
     b2cs: dict[tuple[str, str, Decimal], list[Decimal]] = defaultdict(lambda: [ZERO] * 4)
     nil: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    exp: dict[str, list[dict[str, Any]]] = defaultdict(list)
     hsn_b2b, hsn_b2c = _Hsn(), _Hsn()
 
     def nil_key(supply: str, registered: bool) -> str:
@@ -252,6 +256,19 @@ def gstr1(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dict
     for inv in live:
         cls, ls = _class(inv), lines[inv.id]
         assert inv.number is not None  # noqa: S101 - issued
+        if inv.place_of_supply == EXPORT_POS:
+            for ln in ls:
+                hsn_b2c.add(ln, ln.unit_code, 1)
+            typ = "WPAY" if inv.igst else "WOPAY"
+            exp[typ].append({
+                "inum": inv.number, "idt": ddmmyyyy(inv.invoice_date), "val": n(inv.total),
+                "itms": [
+                    {"txval": n(ln.taxable_value), "rt": float(ln.gst_rate),
+                     "iamt": n(ln.igst), "csamt": 0.0}
+                    for ln in ls
+                ],
+            })  # fmt: skip
+            continue
         for ln in ls:
             if not ln.gst_rate:
                 nil[nil_key(inv.supply_type, cls == "b2b")] += ln.taxable_value
@@ -344,6 +361,8 @@ def gstr1(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dict
         body["b2b"] = [{"ctin": k, "inv": v} for k, v in sorted(b2b.items())]
     if b2cl:
         body["b2cl"] = [{"pos": k, "inv": v} for k, v in sorted(b2cl.items())]
+    if exp:
+        body["exp"] = [{"exp_typ": k, "inv": v} for k, v in sorted(exp.items())]
     if b2cs:
         body["b2cs"] = [
             {
@@ -402,6 +421,12 @@ def gstr1_summary(body: dict[str, Any]) -> dict[str, Any]:
         **tot([i["itm_det"] for d in body.get("cdnur", []) for i in d["itms"]]),
     }
     out["b2cs"] = {"count": len(body.get("b2cs", [])), **tot(body.get("b2cs", []))}
+    exp_items = [i for g in body.get("exp", []) for d in g["inv"] for i in d["itms"]]
+    out["exp"] = {
+        "count": sum(len(g["inv"]) for g in body.get("exp", [])),
+        "txval": round(sum(i["txval"] for i in exp_items), 2),
+        "iamt": round(sum(i["iamt"] for i in exp_items), 2),
+    }
     out["nil"] = round(sum(r["nil_amt"] for r in body.get("nil", {}).get("inv", [])), 2)
     hsn = body.get("hsn", {})
     out["hsn"] = {"b2b": len(hsn.get("hsn_b2b", [])), "b2c": len(hsn.get("hsn_b2c", []))}
@@ -492,6 +517,7 @@ def set_off(liability: dict[str, Decimal], credit: dict[str, Decimal]) -> dict[s
 def gstr3b(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dict[str, Any]:
     _settings_for_returns(s)
     osup, nil_out = _heads(), ZERO
+    zero = [ZERO, ZERO]  # exports: taxable value, IGST
     unreg: dict[str, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
     for inv, ln in db.execute(
         select(SalesInvoice, SalesInvoiceLine)
@@ -502,6 +528,10 @@ def gstr3b(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dic
             SalesInvoice.invoice_date.between(p.start, p.end),
         )
     ):
+        if inv.place_of_supply == EXPORT_POS:
+            zero[0] += ln.taxable_value
+            zero[1] += ln.igst
+            continue
         if not ln.gst_rate:
             nil_out += ln.taxable_value
             continue
@@ -560,7 +590,7 @@ def gstr3b(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dic
         elif e.itc_claimed:
             _plus(itc, e.amount, e.igst, e.cgst, e.sgst)
     net = {k: itc[k] - itc_rev[k] for k in ("iamt", "camt", "samt")}
-    pay = set_off({k: osup[k] for k in ("iamt", "camt", "samt")}, net)
+    pay = set_off({"iamt": osup["iamt"] + zero[1], "camt": osup["camt"], "samt": osup["samt"]}, net)
 
     def money(t: dict[str, Decimal], *keys: str) -> dict[str, float]:
         return {k: n(t[k]) for k in keys} | ({"csamt": 0.0} if "iamt" in keys else {})
@@ -571,7 +601,7 @@ def gstr3b(db: Session, org: uuid.UUID, s: AccountingSettings, p: Period) -> dic
         "ret_period": p.code,
         "sup_details": {
             "osup_det": money(osup, "txval", *tax),
-            "osup_zero": {"txval": 0.0, "iamt": 0.0, "csamt": 0.0},
+            "osup_zero": {"txval": n(zero[0]), "iamt": n(zero[1]), "csamt": 0.0},
             "osup_nil_exmp": {"txval": n(nil_out)},
             "isup_rev": {"txval": 0.0, "iamt": 0.0, "camt": 0.0, "samt": 0.0, "csamt": 0.0},
             "osup_nongst": {"txval": 0.0},

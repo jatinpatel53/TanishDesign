@@ -222,3 +222,21 @@ purchase of goods (194Q, 0.1%). Without a PAN the rate is 20% (5% for goods).
   generating the return file itself. **TCS**: TCS on sale of goods (old 206C(1H)) was withdrawn from 1 April 2025.
   The TCS that remains (scrap, motor vehicles over ₹10 lakh and similar) rarely applies to a solar EPC company;
   post it with a journal to TDS payable.
+
+## Multi-currency exports (9.6d, migration 0033)
+
+The books stay in rupees. An **export invoice** can be raised in a foreign currency (USD, EUR, GBP and others)
+at an exchange rate you give: its place of supply is 97 (outside India), the lines keep the foreign price, and
+every amount is also held in rupees at that rate (not rounded to the rupee, since the customer pays the foreign
+total). Zero-rated exports under LUT carry 0% GST and the LUT reference; exports with payment of IGST carry IGST.
+The PDF shows both totals, the rate and the export declaration.
+
+- **Receipts** for these invoices are recorded in the foreign currency at the rate the bank applied (Record a
+  receipt on the invoice). The rupees received are the foreign amount at that rate; the invoice is cleared at its
+  own rate; the difference is posted to Exchange gain (4500) or Exchange loss (6300). Paying the whole foreign
+  balance clears the invoice in full. Rupee receipts do not settle foreign invoices.
+- **GST returns**: exports go to GSTR-1 table 6A (`exp`, WPAY or WOPAY) and HSN, and to GSTR-3B 3.1(b) zero-rated
+  supplies; IGST on exports with payment is part of the tax payable.
+- Not yet: credit notes on foreign invoices (refused; use a journal), shipping bill details for goods exports
+  (add them on the portal), year-end revaluation of open foreign receivables, foreign-currency supplier bills
+  (imports), and foreign-currency subscription payments in the platform books.

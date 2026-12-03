@@ -289,6 +289,16 @@ def received(
     return Decimal(db.scalar(q) or 0)
 
 
+def foreign_received(db: Session, invoice_id: uuid.UUID) -> Decimal:
+    """Foreign-currency amount received against an export invoice."""
+    q = (
+        select(func.coalesce(func.sum(Settlement.foreign_amount), 0))
+        .join(SettlementAllocation, SettlementAllocation.settlement_id == Settlement.id)
+        .where(SettlementAllocation.invoice_id == invoice_id, Settlement.status == "posted")
+    )
+    return Decimal(db.scalar(q) or 0)
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 

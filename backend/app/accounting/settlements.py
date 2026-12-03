@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.accounting import ledger, posting, tiers
+from app.accounting.ledger import CENT, Line
 from app.accounting.purchases import CancelIn, visible_supplier
 from app.api.errors import AppError
 from app.api.schemas import StrictIn
@@ -83,6 +84,10 @@ class SettlementOut(BaseModel):
     cancelled_at: datetime | None
     created_at: datetime
     allocations: list[AllocOut]
+    currency_code: str = "INR"
+    foreign_amount: Decimal | None = None
+    exchange_rate: Decimal | None = None
+    fx_difference: Decimal = Decimal("0.00")
 
 
 def _out(db: Session, s: Settlement) -> SettlementOut:
@@ -129,6 +134,10 @@ def _out(db: Session, s: Settlement) -> SettlementOut:
         cancelled_at=s.cancelled_at,
         created_at=s.created_at,
         allocations=allocs,
+        currency_code=s.currency_code,
+        foreign_amount=s.foreign_amount,
+        exchange_rate=s.exchange_rate,
+        fx_difference=s.fx_difference,
     )
 
 
@@ -143,6 +152,7 @@ def _open_docs(
                 SalesInvoice.organization_id == org,
                 SalesInvoice.customer_id == party,
                 SalesInvoice.status == "issued",
+                SalesInvoice.currency_code == "INR",  # foreign ones: /receipts/foreign
             )
             .order_by(SalesInvoice.invoice_date, SalesInvoice.number)
             .with_for_update()
@@ -253,6 +263,114 @@ def _record(
     db.commit()
     db.refresh(s)
     return _out(db, s)
+
+
+class ForeignReceiptIn(StrictIn):
+    invoice_id: uuid.UUID
+    settle_date: date
+    foreign_amount: Decimal = Field(gt=0, max_digits=16, decimal_places=2)
+    exchange_rate: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
+    account_id: uuid.UUID
+    mode: Literal["bank_transfer", "card", "other"] = "bank_transfer"
+    reference: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/receipts/foreign", status_code=status.HTTP_201_CREATED)
+def record_foreign_receipt(body: ForeignReceiptIn, tenant: BookDep, db: DbDep) -> SettlementOut:
+    """Money received for a foreign-currency export invoice. The rupees credited are the
+    foreign amount at today's rate; the invoice is cleared at its own rate, and the difference
+    is an exchange gain or loss. Paying the whole foreign balance clears the invoice fully."""
+    org = tenant.organization_id
+    tiers.require(db, org, "settlements")
+    ledger.settings_of(db, org)
+    bank = posting.check_account(
+        db, org, body.account_id, types=("asset",), kinds=("bank", "cash"),
+        label="bank or cash account",
+    )  # fmt: skip
+    inv = db.scalars(
+        select(SalesInvoice)
+        .where(SalesInvoice.id == body.invoice_id, SalesInvoice.organization_id == org)
+        .with_for_update()
+    ).first()
+    if inv is None:
+        raise AppError(404, "invoice_not_found", "Invoice not found")
+    if inv.status != "issued" or inv.exchange_rate is None or inv.foreign_total is None:
+        raise AppError(409, "not_foreign_invoice", "Only an issued foreign-currency invoice")
+    if body.settle_date < inv.invoice_date:
+        raise AppError(422, "before_invoice", "The receipt is dated before the invoice")
+    foreign_open = inv.foreign_total - posting.foreign_received(db, inv.id)
+    inr_open = inv.total - posting.allocated(db, invoice_id=inv.id)
+    if body.foreign_amount > foreign_open:
+        raise AppError(
+            409, "over_allocation", f"Only {inv.currency_code} {foreign_open} is due on it"
+        )
+    if body.foreign_amount == foreign_open:
+        settled = inr_open
+    else:
+        settled = min(inr_open, (body.foreign_amount * inv.exchange_rate).quantize(CENT))
+    received = (body.foreign_amount * body.exchange_rate).quantize(CENT)
+    diff = received - settled
+    cust = db.get(Customer, inv.customer_id)
+    party = cust.name if cust else inv.customer_name
+    st = Settlement(
+        id=uuid.uuid4(),
+        organization_id=org,
+        number=ledger.next_number(db, org, "RCT", body.settle_date),
+        direction="in",
+        customer_id=inv.customer_id,
+        settle_date=body.settle_date,
+        amount=settled,
+        mode=body.mode,
+        account_id=bank.id,
+        reference=body.reference,
+        notes=body.notes,
+        currency_code=inv.currency_code,
+        foreign_amount=body.foreign_amount,
+        exchange_rate=body.exchange_rate,
+        fx_difference=diff,
+        created_by=tenant.user_id,
+    )
+    lines = [
+        Line(bank.id, debit=received, description=body.reference),
+        Line(ledger.system_account(db, org, "receivables").id, credit=settled, description=party),
+    ]
+    if diff > 0:
+        lines.append(Line(ledger.system_account(db, org, "fx_gain").id, credit=diff))
+    elif diff < 0:
+        lines.append(Line(ledger.system_account(db, org, "fx_loss").id, debit=-diff))
+    st.journal_entry_id = ledger.post(
+        db,
+        org,
+        entry_date=body.settle_date,
+        lines=lines,
+        source_type="receipt",
+        source_id=st.id,
+        number=st.number,
+        narration=f"Receipt {st.number} from {party}: {inv.currency_code} "
+        f"{body.foreign_amount} at {body.exchange_rate}",
+        created_by=tenant.user_id,
+    ).id
+    db.add(st)
+    db.flush()
+    db.add(
+        SettlementAllocation(
+            organization_id=org, settlement_id=st.id, invoice_id=inv.id, amount=settled
+        )
+    )
+    db.flush()
+    record(
+        db,
+        action="accounting.receipt_recorded",
+        resource_type="settlement",
+        resource_id=st.id,
+        organization_id=org,
+        actor_user_id=tenant.user_id,
+        metadata={"number": st.number, "amount": str(settled), "fx_difference": str(diff)},
+    )
+    db.commit()
+    db.refresh(st)
+    return _out(db, st)
 
 
 @router.post("/receipts", status_code=status.HTTP_201_CREATED)
